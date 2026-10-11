@@ -1,13 +1,16 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { getAllPosts, getPost } from "@/lib/posts";
+import { getAllPosts, getPostBySlug } from "@/lib/posts";
+import ViewCounter from "@/components/ViewCounter";
+import CommentSection from "@/components/CommentSection";
 import { renderMarkdown } from "@/lib/markdown";
 import { getSavedSummary } from "@/lib/summary";
 import { getPostMetadata } from "@/lib/site";
 import summaries from "@/generated/summaries.json";
 
-export const dynamicParams = false;
+export const dynamicParams = true;
+export const revalidate = 60;
 
 export function generateStaticParams() {
   return getAllPosts().map(({ slug }) => ({ slug }));
@@ -15,7 +18,7 @@ export function generateStaticParams() {
 
 export async function generateMetadata({ params }) {
   const { slug } = await params;
-  const post = getPost(slug);
+  const post = await getPostBySlug(slug);
   if (!post) notFound();
   return getPostMetadata(post);
 }
@@ -46,9 +49,8 @@ function AISummaryPanel({ post }) {
 
 export default async function PostPage({ params }) {
   const { slug } = await params;
-  const post = getPost(slug);
+  const post = await getPostBySlug(slug);
   if (!post) notFound();
-  const data = post;
   const htmlContent = renderMarkdown(post.content);
 
   const backgroundImages = [
@@ -109,16 +111,16 @@ export default async function PostPage({ params }) {
             className="text-3xl md:text-5xl font-extrabold mb-6 tracking-tight leading-tight"
             style={{ color: 'var(--text-primary)' }}
           >
-            {data.title}
+            {post.title}
           </h1>
 
           <div className="flex justify-center items-center space-x-4 text-sm" style={{ color: 'var(--text-tertiary)' }}>
-            {data.date && (
-              <time dateTime={data.date} className="flex items-center">
-                <span className="mr-1">📅</span> {data.date}
+            {post.date && (
+              <time dateTime={post.date} className="flex items-center">
+                <span className="mr-1">📅</span> {post.date}
               </time>
             )}
-            {data.category && (
+            {post.category && (
               <span
                 className="px-2 py-1 rounded-full text-xs font-semibold"
                 style={{
@@ -126,9 +128,10 @@ export default async function PostPage({ params }) {
                   color: 'var(--brand-primary)',
                 }}
               >
-                {data.category}
+                {post.category}
               </span>
             )}
+            <ViewCounter slug={post.slug} type="article" />
           </div>
         </header>
 
@@ -145,8 +148,9 @@ export default async function PostPage({ params }) {
             </div>
           </article>
 
-          <aside className="lg:col-span-4 self-start lg:sticky lg:top-8">
+          <aside className="lg:col-span-4 self-start lg:sticky lg:top-8 space-y-6">
             <AISummaryPanel post={post} />
+            <CommentSection slug={post.slug} />
           </aside>
         </div>
 

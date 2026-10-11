@@ -43,6 +43,12 @@ export function parsePost(fileContents, slug) {
   const data = document.toJS({ maxAliasCount: 50 });
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error(`${slug}: frontmatter 必须是对象`);
   const content = source.slice(frontmatter[0].length);
+  return normalizePost(data, slug, content);
+}
+
+export function normalizePost(data, slug, content = data.content ?? "") {
+  if (typeof slug !== "string" || !slugPattern.test(slug)) throw new Error(`无效的文章 slug：${slug}`);
+  if (typeof content !== "string") throw new Error(`${slug}: content 必须是字符串`);
   if (typeof data.title !== "string" || !data.title.trim()) throw new Error(`${slug}: 缺少 title`);
   if (data.category !== undefined && (typeof data.category !== "string" || !data.category.trim())) throw new Error(`${slug}: category 必须是非空字符串`);
   if (data.excerpt !== undefined && typeof data.excerpt !== "string") throw new Error(`${slug}: excerpt 必须是字符串`);
@@ -73,4 +79,57 @@ export function getAllPosts({ includeDrafts = false } = {}) {
     .map((file) => getPost(file.name.slice(0, -3), { includeDrafts }))
     .filter(Boolean).map(({ content: _content, ...post }) => post)
     .sort((a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug));
+}
+
+async function getPostsCollection() {
+  const { default: clientPromise } = await import("./mongodb.js");
+  const client = await clientPromise;
+  return client.db("kamida-blog").collection("posts");
+}
+
+async function readDatabasePosts() {
+  if (!process.env.MONGODB_URI) return [];
+  return (await getPostsCollection()).find({}).toArray();
+}
+
+async function findDatabasePost(slug) {
+  if (!process.env.MONGODB_URI) return null;
+  return (await getPostsCollection()).findOne({ slug });
+}
+
+// Repository articles take precedence over older copies imported into MongoDB.
+export async function getPublishedPosts({ readPosts = readDatabasePosts } = {}) {
+  const localPosts = getAllPosts({ includeDrafts: true });
+  const posts = new Map(localPosts.map((post) => [post.slug, post]));
+  try {
+    for (const document of await readPosts()) {
+      if (posts.has(document.slug)) continue;
+      try {
+        const post = normalizePost(document, document.slug);
+        posts.set(post.slug, post);
+      } catch (error) {
+        console.warn("Skipping invalid MongoDB post:", error.message);
+      }
+    }
+  } catch (error) {
+    console.warn("Failed to fetch published posts from MongoDB:", error.message);
+  }
+  return [...posts.values()].filter((post) => !post.draft)
+    .map(({ content: _content, ...post }) => post)
+    .sort((a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug));
+}
+
+export async function getPostBySlug(slug, { findPost = findDatabasePost } = {}) {
+  if (typeof slug !== "string" || !slugPattern.test(slug)) return null;
+  const localPost = getPost(slug, { includeDrafts: true });
+  if (localPost) return localPost.draft ? null : localPost;
+  try {
+    const document = await findPost(slug);
+    if (!document) return null;
+    const post = normalizePost(document, slug);
+    return post.draft ? null : post;
+  } catch (error) {
+    console.warn("Failed to fetch post from MongoDB:", error.message);
+    return null;
+  }
 }

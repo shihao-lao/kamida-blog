@@ -5,7 +5,7 @@
 - **框架**：Next.js 16（App Router，文章静态生成）
 - **样式**：Tailwind CSS + PostCSS
 - **语言**：JavaScript（可扩展 TypeScript）
-- **内容**：Markdown + YAML frontmatter，统一文章元数据与 HTML 清理
+- **内容**：Markdown + YAML frontmatter，以及 MongoDB 文章，统一文章元数据与 HTML 清理
 - **部署平台**：Vercel
 - **代码规范**：ESLint + jsconfig.json
 
@@ -42,6 +42,14 @@ draft: false
 
 修改文章后重新构建并部署。每篇文章包含独立标题、描述、canonical 与 Open Graph 信息；站点提供 `/sitemap.xml`、`/robots.txt` 和 `/opengraph-image`。部署到自定义域名时通过 `SITE_URL` 配置正式地址。
 
+## MongoDB 与新增互动功能
+
+在 `.env.local` 配置 `MONGODB_URI` 后启用 MongoDB 个人资料、评论与访问量统计。首页保留座右铭轮播。
+
+仓库中的 Markdown 是同名文章的优先来源，确保内容修订部署后立即生效；数据库中独有的文章也会显示，使用相同的日期、标签和草稿校验。未配置数据库或连接失败时，本地文章仍可访问。数据库文章页面、首页和站点地图每 60 秒重新验证。
+
+`node scripts/migrate.js --dry-run` 可在本机预览迁移，不连接或写入数据库；`node scripts/migrate.js` 会将本地文章和个人资料写入 MongoDB。迁移不会修改评论或访问量。
+
 ## AI 总结
 
 复制 `.env.example` 为 `.env.local`，填写 `CHATANYWHERE_API_KEY`，然后在发布前运行：
@@ -63,7 +71,6 @@ Next.js App Router + Tailwind CSS 的组合能极大提升开发效率，同时�
 持续更新、保持热情，是个人博客最宝贵的价值。
 
 ## 未来计划：
-- 集成后端,实现一个全栈项目
 - 增加文章搜索和标签系统
 - 丰富 Markdown 文章内容和深度
 - 集成更多前端实战案例和源码演示
