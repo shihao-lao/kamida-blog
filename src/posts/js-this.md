@@ -1,239 +1,159 @@
 ---
-title: "JS中的this"
-date: "2025-6-12"
-tag: "Js,this"
+title: "JavaScript 中的 this：从调用方式到箭头函数"
+date: "2025-06-12"
+updated: "2026-10-11"
+tags: ["JavaScript", "this"]
 category: "JavaScript"
---- 
-# JS中的this
+excerpt: "通过严格模式下的可运行示例，解释方法调用、call/apply/bind、new 与箭头函数，并排查回调中的 this 丢失。"
+---
 
-## 目录
+判断 `this` 时，先找到函数的调用位置。普通函数通常由调用方式决定 `this`；箭头函数没有自己的 `this`，会沿词法作用域使用外层的值。仅看函数定义在哪个对象里，往往会得出错误结论。
 
-1. [JS中的this指向](#this指向)
-2. [JS中this的绑定规则](#this的绑定规则)
-3. [箭头函数中的this](#箭头函数中的this)
-4. [有关this的实际情况](#有关this的实际情况)
+## 普通函数：看调用表达式
 
-## this指向
-
-JavaScript中的`this`指向由**执行上下文**决定
-
-### 全局中的this
-
-在全局上下文中，`this`指向全局对象。在浏览器中，全局对象是`window`，在Node.js中，全局对象是`global`。
+以下示例使用严格模式，避免把不同环境中的默认绑定混在一起。
 
 ```js
-console.log(this); //window
+"use strict";
+
+function readName() {
+  return this?.name;
+}
+
+const first = { name: "first", readName };
+const second = { name: "second", readName };
+
+console.log(first.readName()); // first
+console.log(second.readName()); // second
+
+const detached = first.readName;
+console.log(detached()); // undefined：此次调用的 this 是 undefined
 ```
 
-### 函数中的this
+`first.readName()` 的接收者是 `first`。把函数赋给 `detached` 后再单独调用，不会保留原来的接收者；函数对象相同，调用方式已经变了。
 
-在函数中，`this`的值取决于函数的调用方式。
+## 独立调用与顶层 this 需要分别判断
+
+普通函数独立调用时，严格模式下的 `this` 是 `undefined`；非严格模式下，`null` 或 `undefined` 的接收者会被替换为全局对象，基本类型会被装箱。
+
+顶层 `this` 则取决于宿主和模块形式：
+
+| 场景 | 顶层 this |
+| --- | --- |
+| 浏览器经典 script | 通常为 window |
+| 浏览器或 Node.js 的 ES Module | undefined |
+| Node.js CommonJS 文件 | module.exports |
+
+因此，“Node.js 中 this 总是 global”或“回调中的 this 总是 window”都不成立。参见 [MDN 的 this 说明](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/this)。
+
+## 显式调用：call、apply 与 bind
 
 ```js
-function foo()
-{
-    console.log(this);
+"use strict";
+
+function describe(prefix, suffix) {
+  return prefix + this.name + suffix;
 }
-//1.直接调用
-foo()
-// 类似于 window.foo()
 
-//2,创建对象调用
-var obj={
-    name:"why",
-    foo:foo
-}
-obj.foo.apply()//类似于window.foo() window
+const user = { name: "Tom" };
 
-obj.foo()//obj
+console.log(describe.call(user, "你好，", "！")); // 你好，Tom！
+console.log(describe.apply(user, ["你好，", "！"])); // 你好，Tom！
 
-//3.apply调用
-foo.apply()//window
+const greet = describe.bind(user, "你好，");
+console.log(greet("！")); // 你好，Tom！
+console.log(greet.call({ name: "Jerry" }, "！")); // 你好，Tom！
 ```
 
-## this的绑定规则
+`call` 和 `apply` 立即调用函数，区别是参数传递形式；`bind` 返回新函数，并可以预先固定部分参数。对绑定函数做普通调用时，后续 `call` 不能替换已经绑定的 `this`。参见 [MDN 的 bind 说明](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Function/bind)。
 
-### 默认绑定
+参数与手写实现的边界可继续阅读 [call、apply 与 bind 的区别](/posts/call-apply-bind)。
 
-独立函数调用时this就绑定到全局对象：
-
-```js
-function showThis() {
-  console.log(this); //window
-}
-showThis();
-```
-
-### 隐式绑定
-
-通过对象方法调用时,this就绑定到调用的对象：
-
-```js
-var obj={
-    name:"obj",
-    foo:function()
-    {
-        console.log(this);
-    }
-}
-obj.foo()//通过对象进行调用
-// obj
-
-var fn=obj.foo
-
-fn()//通过函数直接调用
-// window
-
-var bar={
-    name:"obj1",
-    foo1:obj.foo
-}
-bar.foo1()//bar
-```
-
-### 显式绑定
-
-通过call/apply/bind强制绑定：
-
-```js
-function foo()
-{
-    console.log("函数调用"+this);
-}
-//apply call函数 调用 第一个参数为this绑定
-foo.apply("abc")
-foo.call("abd")
-//bind需要返回对象并且进行直接绑定
-var fn=foo.bind("aaa")
-fn()
-```
-
-### new绑定
-
-new绑定类似调用一个函数构造器,这个时候是用this创建出来的一个对象：
+## 构造调用：new 创建新的接收者
 
 ```js
 function Person(name) {
   this.name = name;
 }
-const p = new Person('Tom');
-console.log(p.name); //Tom
+
+const person = new Person("Tom");
+console.log(person.name); // Tom
+console.log(person instanceof Person); // true
+
+const existing = { name: "old" };
+const BoundPerson = Person.bind(existing);
+const another = new BoundPerson("Jerry");
+
+console.log(another.name); // Jerry
+console.log(existing.name); // old
 ```
 
-## 箭头函数中的this
+对于可构造的绑定函数，`new` 调用使用新实例，忽略先前绑定的接收者；预绑定参数仍然有效。构造函数如果显式返回另一个对象，最终结果还可能是那个对象，而不是最初创建的实例。
 
-箭头函数中的this是在定义时确定的，而不是在调用时确定的。箭头函数中的this指向的是定义时的上下文。
+## 箭头函数：继承外层 this
 
 ```js
-var aaa = {
-  data: [],
-  fn: function () {
-    setTimeout(function () {
-      var result = ["abc", "adf", "213"];
-      this.data = result; // 这里的this指向的是
-      console.log("Inside regular function:", this.data); // 输出数据
-    }, 2000);
-    //箭头函数没有绑定this 指向的还是上级作用域
-    setTimeout(() => {
-      var result = ["abc", "adf", "213"];
-      this.data = result; // 这里 `this` 指向 `aaa`
-      console.log("Inside arrow function:", this.data); // 输出数据
-    }, 2);
+const counter = {
+  value: 1,
+  createReader() {
+    return () => this.value;
   },
 };
 
-aaa.fn();
-
+const read = counter.createReader();
+console.log(read()); // 1
+console.log(read.call({ value: 99 })); // 1
+counter.value = 2;
+console.log(read()); // 2
 ```
 
-## 有关this的实际情况
+箭头函数继承 `createReader` 本次执行中的 `this`，不是把 `value` 的值复制下来。`call`、`apply`、`bind` 不能给箭头函数设置新的 `this`，箭头函数也不能作为构造函数。
 
-### React/Vue 组件中的方法绑定
+如果把对象方法直接写成箭头函数，它不会自动绑定该对象。需要“调用者作为 this”的方法应使用普通函数或方法简写；需要沿用外层接收者的回调则可以使用箭头函数。
 
-在React/Vue组件中，方法绑定是一个常见的场景。在这些框架中，方法绑定是通过`this`来实现的。
-
-```js
-// React 类组件（旧写法）
-class Button extends React.Component {
-  constructor() {
-    super();
-    this.handleClick = this.handleClick.bind(this); // 必须绑定
-  }
-  
-  handleClick() {
-    console.log(this); // 未绑定时是undefined
-    this.setState({ clicked: true }); // 绑定后才能操作组件状态
-  }
-
-  render() {
-    return <button onClick={this.handleClick}>Click</button>;
-  }
-}
-
-// 现代写法（使用箭头函数属性）
-class Button extends React.Component {
-  handleClick = () => { // 箭头函数自动绑定实例
-    console.log(this); // 始终指向组件实例
-  }
-
-  render() {
-    return <button onClick={this.handleClick}>Click</button>;
-  }
-}
-```
-
-### 事件处理函数中的this
-
-在事件处理函数中，`this`通常指向触发事件的元素。
+## 回调丢失接收者：在传递时处理
 
 ```js
-// 传统事件绑定
-button.addEventListener('click', function() {
-  console.log(this); // 指向被点击的button元素
-});
+"use strict";
 
-// 使用箭头函数时
-button.addEventListener('click', () => {
-  console.log(this); // 指向定义时的上下文（可能是Window）
-});
-
-// 需要同时获取元素和组件实例时
-class Component {
-  constructor(element) {
-    this.element = element;
-    element.addEventListener('click', this.handleClick.bind(this));
-  }
-
-  handleClick() {
-    console.log(this); // 组件实例
-    console.log(event.currentTarget); // 被点击的元素
-  }
-}
-```
-
-### 异步回调中的this丢失
-
-在异步回调中，`this`可能会丢失。
-
-```js
 const loader = {
   data: null,
-  fetchData() {
-    // ❌ 错误写法（this丢失）
-    fetch('/api').then(function(response) {
-      this.data = response; // 这里的this指向Window！
-    });
+  save(value) {
+    this.data = value;
+  },
+};
 
-    // ✅ 正确解决方案
-    fetch('/api').then((response) => {
-      this.data = response; // 箭头函数继承外层this
-    });
-
-    // ✅ 或使用闭包保存this
-    const _this = this;
-    fetch('/api').then(function(response) {
-      _this.data = response;
-    });
-  }
+function deliver(callback) {
+  callback("文章内容");
 }
+
+// deliver(loader.save); // this 是 undefined，访问 this.data 会抛出 TypeError
+deliver(loader.save.bind(loader));
+console.log(loader.data); // 文章内容
+
+deliver((value) => loader.save(value));
 ```
+
+异步本身不会决定 `this`。关键仍是回调最终如何被调用。Promise 回调不会自动把 `this` 设为原对象；定时器的普通函数回调还可能受浏览器或 Node.js 宿主行为影响。
+
+## DOM 事件：优先显式读取 currentTarget
+
+下面是浏览器示例，需要页面已有按钮。
+
+```js
+const button = document.querySelector("button");
+
+button?.addEventListener("click", function (event) {
+  console.log(this === event.currentTarget); // true
+});
+
+button?.addEventListener("click", (event) => {
+  console.log(event.currentTarget); // 注册监听器的按钮
+});
+```
+
+普通 DOM 事件监听函数的 `this` 通常是注册监听器的元素，箭头函数仍使用外层 `this`。`event.target` 可能是按钮里的子元素，`event.currentTarget` 才是当前监听器所在元素；若需要在异步逻辑中使用它，先保存当前元素引用。参见 [MDN 的 currentTarget 说明](https://developer.mozilla.org/en-US/docs/Web/API/Event/currentTarget)。
+
+React 函数组件使用闭包和 Hooks，不依赖组件实例的 `this`。React 类组件传递原型方法时可用 `bind` 或箭头函数类字段；Vue Options API 与 Composition API 的使用方式也不同，不能统一概括成“框架会绑定所有方法”。
+
+排查时依次确认：是不是箭头函数、有没有构造调用、有没有绑定函数、调用表达式的接收者是谁、当前函数是否处于严格模式。

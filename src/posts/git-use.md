@@ -1,227 +1,145 @@
 ---
-title: "Git操作"
+title: "Git 团队协作：从功能分支到合并请求"
 date: "2025-12-14"
-tag: "Git"
-category: "git工具"
+updated: "2026-10-11"
+tags: ["Git", "团队协作"]
+category: "开发工具"
+excerpt: "沿着功能开发的实际顺序，讲清 clone、fetch、提交、推送、同步与冲突处理，并区分个人分支和共享分支的操作边界。"
 ---
 
-## 🌱 一、Git 分支基本概念
+团队协作中的 Git 流程，核心是让每次修改可追踪、可审查，并在合并前完成验证。分支名称和发布方式由团队决定，不是所有仓库都需要 `dev`、`release`、`hotfix`。
 
-在团队协作中，我们通常会遵循 **Git 分支模型（Branch Model）**：
+本文以 `main` 为目标分支演示。若团队通过 `dev` 集成功能，可以将流程中的目标分支替换为 `dev`，再按团队发布规则进入 `main`。
 
-```
-main / master   👉 主分支（线上稳定版本）
-│
-├── dev         👉 开发分支（集成测试用）
-│
-├── feature/x   👉 功能分支（独立功能开发）
-│
-└── hotfix/x    👉 紧急修复分支
+## clone 和 fetch 分别做什么？
 
-
-```
-
- 🔹 简单来说：
-
- * **master/main**：线上正式版本
- * **dev**：日常开发整合
- * **feature/xxx**：新功能开发
- * **hotfix/xxx**：线上紧急修复
-
----
-
-## 🛠 二、完整操作流程
-
-下面以一个实际例子说明：
-我们要从 `dev` 创建功能分支，开发完成后合并回主分支。
-
----
-
-### 1️⃣ 从远程获取最新代码
+第一次获取仓库使用 `clone`。以下两种地址择一，仓库地址需要替换为真实地址。
 
 ```bash
-# HTTPS（需要输入用户名/密码或 token）需要进行身份验证
-git clone https://github.com/<org>/<repo>.git
-
-# 或者使用 SSH（更推荐，用密钥免交互）需要进行有关的配置
-git clone git@github.com:<org>/<repo>.git
-
-# 指定目录名
-git clone <url> my-project
+git clone https://github.com/<org>/<repo>.git my-project
+# 或：git clone git@github.com:<org>/<repo>.git my-project
+cd my-project
 ```
 
-这一步会更新远程分支信息（但不会改变你的本地代码）。
-
----
-
-### 2️⃣ 切换到 `dev` 分支并拉取最新内容
+`clone` 会创建本地仓库、下载历史，并通常检出默认分支，所以它会创建工作区文件。已有仓库需要更新远程分支信息时使用 `fetch`：
 
 ```bash
-git checkout dev
-git pull origin dev
+git fetch origin
 ```
 
-保证你本地的 `dev` 是最新的，这样你新建分支时不会带入旧代码。
+`fetch` 更新 `origin/main` 等远程跟踪引用，不会自动把这些提交合并到当前分支，也不会直接改动当前工作区。参见 [Git 的 clone 文档](https://git-scm.com/docs/git-clone)和 [fetch 文档](https://git-scm.com/docs/git-fetch)。
 
----
-
-### 3️⃣ 创建功能分支
+## 开始开发：先确认基线
 
 ```bash
-git checkout -b feature/add-language-switch
+git status
+git switch main
+git pull --ff-only origin main
+git switch -c feature/add-language-switch
 ```
 
-> 这会基于 `dev` 创建一个新的本地分支。
+切换前先检查未提交修改。若本地已经存在另一个功能分支，不要把它的未提交内容混进新任务。
 
----
+`--ff-only` 只接受快进更新：本地没有独有提交时，把分支指针移动到远程的新位置。如果本地与远程已经分叉，它会停止，让你先检查原因，而不是意外创建合并提交。参见 [Git 的 pull 文档](https://git-scm.com/docs/git-pull)。
 
-### 4️⃣ 编码开发 & 本地提交
-
-完成修改后执行：
+## 提交前：检查真正要保存的修改
 
 ```bash
-git add .
-git commit -m "feat: add language switch component"
+git diff
+git add src/components/LanguageSwitcher.jsx
+git diff --cached
+git commit -m "feat: add language switch"
 ```
 
- 🧩 提交信息规范（推荐使用 [Conventional Commits](https://www.conventionalcommits.org/)）：
-
- * `feat:` 新功能
- * `fix:` 修复 bug
- * `refactor:` 重构
- * `docs:` 文档变更
-
----
-
-### 5️⃣ 推送到远程分支
+示例文件路径需按项目替换。按文件暂存可以减少把调试文件、环境配置或无关改动一起提交的机会。提交前运行项目约定的检查，例如这个博客中的：
 
 ```bash
-git push origin feature/add-language-switch
+npm run lint
+npm run test
+npm run build
 ```
 
-> 这会在远程仓库创建一个新的分支。
-> 之后你可以在 GitHub / GitLab 上创建 **Pull Request (PR)** 或 **Merge Request (MR)**。
+提交信息应说明这次修改的目的。`feat`、`fix`、`docs`、`refactor` 等前缀来自 [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)，是否强制采用取决于仓库约定。
 
----
-
-### 6️⃣ 发起合并请求（PR / MR）
-
-在远程仓库页面：
-
-* 从：`feature/add-language-switch`
-* 合并到：`dev`
-
-填写说明，例如：
-
-> ✨ 新增语言切换功能
-> ✅ 已通过本地测试
-> ⚠️ 需在 `dev` 集成验证后合并入主分支
-
----
-
-### 7️⃣ 审核通过后，合并到 `dev`
-
-由 reviewer 或管理员执行：
+## 推送并发起 PR 或 MR
 
 ```bash
-git checkout dev
-git pull origin dev
-git merge feature/add-language-switch
-git push origin dev
+git push -u origin feature/add-language-switch
 ```
 
-> ✅ 合并完成后，功能进入开发集成分支。
+`-u` 设置上游分支，后续在此分支上通常可以直接使用 `git push`。然后在 GitHub 或 GitLab 发起合并请求：源分支为功能分支，目标为团队规定的集成分支。
 
----
+合并说明建议包含三个部分：解决了什么问题、修改后如何使用、已经完成哪些验证。不要把“本地构建成功”写成“线上已经验证”。
 
-### 8️⃣ 测试完成后，合并到 `master`
+如果目标分支启用了保护规则，应通过平台审核和 CI 后合并。直接在本地合并并推送 `main` 不是这套流程的必要步骤。
 
-确认所有功能在 `dev` 上测试通过后：
+## 开发期间如何同步目标分支？
+
+先更新远程引用，再选择团队允许的方式。下面两种方式择一，不需要连续执行。
 
 ```bash
-git checkout master
-git pull origin master
-git merge dev
-git push origin master
+git fetch origin
+
+# 方式一：保留已有提交，以合并提交整合最新 main
+git merge origin/main
 ```
 
-> 🚀 此时 `master` 即为最新稳定版本，可用于发布部署。
-
----
-
-## 📈 三、图解流程
-
-```text
-           ┌────────────┐
-           │  master    │
-           └─────┬──────┘
-                 │
-                 ▼
-           ┌────────────┐
-           │   dev      │ ← 集成分支
-           └─────┬──────┘
-                 │
-        ┌────────┴────────┐
-        ▼                 ▼
-┌────────────┐     ┌────────────┐
-│ feature/A  │     │ feature/B  │ ← 功能开发
-└────────────┘     └────────────┘
-```
-
----
-
-## 🧹 四、分支合并后的清理
-
-功能合并后，可以删除本地和远程分支：
+如果这是自己独占的功能分支，且团队允许整理提交历史，也可以使用：
 
 ```bash
-# 删除本地分支
+git fetch origin
+git rebase origin/main
+```
+
+`merge` 保留既有提交，`rebase` 把当前分支的提交重新应用到新基线上，会改变这些提交的标识。多人共享的分支不应未经协商改写历史。若已经推送过的个人分支经过 rebase，普通推送可能被拒绝；确认远程没有他人的新提交后，可按团队规则使用 `git push --force-with-lease`。它有检查保护，但仍是改写远程历史的操作。参见 [Git 的 rebase 文档](https://git-scm.com/docs/git-rebase)。
+
+## 冲突处理：先确认当前进行的操作
+
+```bash
+git status
+git diff
+```
+
+打开冲突文件，理解两边修改，保留最终需要的逻辑并移除冲突标记。冲突消失只代表 Git 能继续，代码是否正确仍需运行检查。
+
+完成合并冲突后：
+
+```bash
+git add <resolved-file>
+git merge --continue
+```
+
+完成 rebase 冲突后：
+
+```bash
+git add <resolved-file>
+git rebase --continue
+```
+
+若决定放弃本次整合，分别使用 `git merge --abort` 或 `git rebase --abort`。操作前保持工作区干净，有助于避免原有未提交修改与冲突处理混在一起。
+
+## 合并之后再清理分支
+
+平台完成合并后，先切换回目标分支并更新：
+
+```bash
+git switch main
+git pull --ff-only origin main
 git branch -d feature/add-language-switch
-
-# 删除远程分支
-git push origin --delete feature/add-language-switch
 ```
 
----
+如果平台使用 squash 或 rebase merge，本地 `-d` 可能无法判断旧提交已进入目标分支而拒绝删除。此时先核对 PR 与目标分支中的结果，不要习惯性改成强制删除。远程分支可以使用平台的合并后删除功能，或确认无人继续使用后删除。
 
-## 💡 五、常见问题
+## 常见问题速查
 
-| 问题                       | 原因        | 解决方案                              |
-| ------------------------ | --------- | --------------------------------- |
-| 合并时报冲突                   | 多人修改了同一文件 | 手动解决冲突后再 `git add` + `git commit` |
-| 推送时报错 “non-fast-forward” | 远程比本地新    | 执行 `git pull --rebase` 再推送        |
-| 远程分支没显示                  | 本地未 fetch | `git fetch --all`                 |
+| 现象 | 先检查 | 处理方向 |
+| --- | --- | --- |
+| push 提示 non-fast-forward | fetch 后查看本地与上游提交 | 整合远程提交，避免直接强推 |
+| 找不到远程分支 | git branch -r | fetch 后确认远程和分支名 |
+| 切换分支被拒绝 | git status | 先提交当前任务，或按需暂存修改 |
+| pull --ff-only 失败 | 本地是否有独有提交 | 检查分叉原因，再决定 merge 或 rebase |
 
----
-
-## 🏁 六、推荐命令速查表
-
-| 操作     | 命令                                           |
-| ------ | -------------------------------------------- |
-| 查看分支   | `git branch -a`                              |
-| 创建新分支  | `git checkout -b feature/xxx`                |
-| 推送到远程  | `git push origin feature/xxx`                |
-| 合并分支   | `git merge feature/xxx`                      |
-| 删除本地分支 | `git branch -d feature/xxx`                  |
-| 删除远程分支 | `git push origin --delete feature/xxx`       |
-| 查看日志图  | `git log --oneline --graph --all --decorate` |
-
----
-
-## ✨ 七、总结
-
-> 一个规范的 Git 流程可以让团队协作更高效、风险更可控。
-
-✅ 推荐最佳实践：
-
-* 每个功能独立分支
-* 小步提交、写清说明
-* 定期同步远程分支
-* 开发完先合到 `dev`，测试通过后再进 `master`
-
----
-
----
+排查历史可以使用 `git log --oneline --graph --all --decorate`。保持功能分支聚焦、小步提交、明确合并目标，比记住某套固定分支名称更有帮助。
 
 
 

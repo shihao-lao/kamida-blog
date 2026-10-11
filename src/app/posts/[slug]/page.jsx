@@ -1,128 +1,43 @@
-import fs from "fs";
-import path from "path";
-import matter from "gray-matter";
-import { marked } from "marked";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { articleSummary } from "@/utils/api";
-import AISummaryTypewriter from "@/components/AISummaryTypewriter";
-import { Suspense } from "react";
-import hljs from "highlight.js";
+import { getAllPosts, getPost } from "@/lib/posts";
+import { renderMarkdown } from "@/lib/markdown";
+import { getSavedSummary } from "@/lib/summary";
+import { getPostMetadata } from "@/lib/site";
+import summaries from "@/generated/summaries.json";
 
-const renderer = new marked.Renderer();
+export const dynamicParams = false;
 
-renderer.heading = function ({ text, depth }) {
-  const textStr = text || "";
-  const escapedText = textStr
-    .toLowerCase()
-    .replace(/\s+/g, "-")
-    .replace(/[^\w\u4e00-\u9fa5\-]/g, "");
-
-  return `<h${depth} id="${escapedText}" class="scroll-mt-24 relative group">
-    <a href="#${escapedText}" class="no-underline hover:underline">
-      ${textStr}
-    </a>
-  </h${depth}>`;
-};
-
-renderer.code = function ({ text, lang }) {
-  const validLang = lang && hljs.getLanguage(lang) ? lang : "plaintext";
-  try {
-    const highlighted = hljs.highlight(text, { language: validLang }).value;
-    return `<pre class="overflow-x-auto text-base" style="background: var(--code-bg); border: 1px solid var(--border-primary); border-radius: var(--radius-md);"><code class="language-${validLang}">${highlighted}</code></pre>`;
-  } catch (error) {
-    return `<pre class="overflow-x-auto text-base" style="background: var(--code-bg); border: 1px solid var(--border-primary); border-radius: var(--radius-md);"><code>${text}</code></pre>`;
-  }
-};
-
-renderer.link = function ({ href, title, text }) {
-  return `<a href="${href}" title="${
-    title || ""
-  }" rel="noopener noreferrer" class="hover:underline" style="color: var(--text-link);">${text}</a>`;
-};
-
-marked.use({ renderer: renderer, gfm: true, breaks: true });
-
-function AISummarySkeleton() {
-  return (
-    <div className="ai-glass-card p-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
-          AI 总结
-        </h2>
-        <span className="text-xs" style={{ color: 'var(--text-tertiary)' }}>
-          生成中…
-        </span>
-      </div>
-      <div className="mt-4 space-y-3 animate-pulse">
-        <div className="h-3 w-11/12 rounded" style={{ background: 'var(--border-primary)' }} />
-        <div className="h-3 w-10/12 rounded" style={{ background: 'var(--border-primary)' }} />
-        <div className="h-3 w-9/12 rounded" style={{ background: 'var(--border-primary)' }} />
-      </div>
-    </div>
-  );
+export function generateStaticParams() {
+  return getAllPosts().map(({ slug }) => ({ slug }));
 }
 
-async function AISummaryPanel({ slug }) {
-  if (!process.env.CHATANYWHERE_API_KEY) {
-    return (
-      <div className="ai-glass-card p-6">
-        <h2 className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
-          AI 总结
-        </h2>
-        <p className="mt-4 text-sm leading-7" style={{ color: 'var(--error)' }}>
-          总结生成失败：未配置 CHATANYWHERE_API_KEY
-        </p>
-      </div>
-    );
-  }
+export async function generateMetadata({ params }) {
+  const { slug } = await params;
+  const post = getPost(slug);
+  if (!post) notFound();
+  return getPostMetadata(post);
+}
 
-  let summary = "";
-  let tags = [];
-  let summaryError = "";
-
-  try {
-    const filePath = path.join(process.cwd(), "src/posts", `${slug}.md`);
-    const fileContent = fs.readFileSync(filePath, "utf8");
-    const { data, content } = matter(fileContent);
-    const result = await articleSummary(content, { title: data.title });
-    summary = typeof result?.summary === "string" ? result.summary : "";
-    tags = Array.isArray(result?.tags) ? result.tags : [];
-  } catch (error) {
-    summaryError = error?.message ?? "请求失败";
-  }
-
+function AISummaryPanel({ post }) {
+  const summary = getSavedSummary(post, summaries);
   return (
     <div className="ai-glass-card p-6">
-      <h2 className="text-lg font-bold" style={{ color: 'var(--text-primary)' }}>
-        AI 总结
+      <h2 className="text-lg font-bold" style={{ color: "var(--text-primary)" }}>
+        {summary ? "AI 总结" : "文章摘要"}
       </h2>
-      {summaryError ? (
-        <p className="mt-4 text-sm leading-7" style={{ color: 'var(--error)' }}>
-          总结生成失败：{String(summaryError)}
-        </p>
-      ) : (
-        <p className="mt-4 text-sm leading-7" style={{ color: 'var(--text-secondary)' }}>
-          <AISummaryTypewriter text={summary} fallback="暂无总结" />
-        </p>
+      <p className="mt-4 text-sm leading-7" style={{ color: "var(--text-secondary)" }}>
+        {summary?.summary || post.excerpt}
+      </p>
+      {summary?.highlights.length > 0 && (
+        <ul className="mt-4 list-disc space-y-2 pl-5 text-sm leading-7" style={{ color: "var(--text-secondary)" }}>
+          {summary.highlights.map((highlight) => <li key={highlight}>{highlight}</li>)}
+        </ul>
       )}
-
-      {!summaryError && tags.length > 0 && (
-        <div className="mt-6">
-          <div className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
-            标签
-          </div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {tags.map((tag, idx) => (
-              <span
-                key={`${idx}-${String(tag).slice(0, 20)}`}
-                className="glass-tag text-xs px-2 py-1 rounded-full"
-              >
-                {String(tag)}
-              </span>
-            ))}
-          </div>
+      {post.tags.length > 0 && (
+        <div className="mt-6 flex flex-wrap gap-2">
+          {post.tags.map((tag) => <span key={tag} className="glass-tag text-xs px-2 py-1 rounded-full">{tag}</span>)}
         </div>
       )}
     </div>
@@ -131,15 +46,10 @@ async function AISummaryPanel({ slug }) {
 
 export default async function PostPage({ params }) {
   const { slug } = await params;
-  const filePath = path.join(process.cwd(), "src/posts", `${slug}.md`);
-
-  if (!fs.existsSync(filePath)) {
-    notFound();
-  }
-
-  const fileContent = fs.readFileSync(filePath, "utf8");
-  const { data, content } = matter(fileContent);
-  const htmlContent = marked.parse(content);
+  const post = getPost(slug);
+  if (!post) notFound();
+  const data = post;
+  const htmlContent = renderMarkdown(post.content);
 
   const backgroundImages = [
     "/img/text1.jpg",
@@ -236,9 +146,7 @@ export default async function PostPage({ params }) {
           </article>
 
           <aside className="lg:col-span-4 self-start lg:sticky lg:top-8">
-            <Suspense fallback={<AISummarySkeleton />}>
-              <AISummaryPanel slug={slug} />
-            </Suspense>
+            <AISummaryPanel post={post} />
           </aside>
         </div>
 

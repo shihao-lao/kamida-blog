@@ -1,7 +1,11 @@
-"use client";
-
 import Image from "next/image";
 import Link from "next/link";
+
+export const metadata = {
+  title: "关于我",
+  description: "了解 Kamida 的前端学习历程与个人技术博客。",
+  alternates: { canonical: "/about" },
+};
 
 export default function About() {
   return (

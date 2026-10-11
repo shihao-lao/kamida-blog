@@ -3,11 +3,13 @@ import Image from "next/image";
 import { getAllPosts } from "@/lib/posts";
 import Footer from "@/components/Footer";
 
+export const metadata = { alternates: { canonical: "/" } };
+
 export default async function HomePage() {
   const posts = await getAllPosts();
   const safePosts = posts || [];
   const categories = safePosts
-    .map((post) => post.category || post.tag || "Blogging")
+    .map((post) => post.category)
     .filter((value, index, self) => self.indexOf(value) === index);
 
   return (
@@ -146,7 +148,7 @@ export default async function HomePage() {
             {/* 按标签分组显示文章 */}
             {categories.map((category) => {
               const postsByCategory = safePosts.filter(
-                (post) => (post.category || post.tag || "Blogging") === category
+                (post) => post.category === category
               );
 
               return (
@@ -191,30 +193,20 @@ export default async function HomePage() {
                             <span>{post.date || "未知日期"}</span>
                           </div>
                           <div className="flex flex-wrap gap-2 mb-4">
-                            {post.tag && Array.isArray(post.tag) ? (
-                              post.tag.map((tag) => (
+                            {post.tags.map((tag) => (
                                 <span
                                   key={tag}
                                   className="px-3 py-1 rounded-full text-sm tag"
                                 >
                                   {tag}
                                 </span>
-                              ))
-                            ) : post.tag ? (
-                              <span className="px-3 py-1 rounded-full text-sm tag">
-                                {post.tag}
-                              </span>
-                            ) : post.category ? (
-                              <span className="px-3 py-1 rounded-full text-sm tag">
-                                {post.category}
-                              </span>
-                            ) : null}
+                              ))}
                           </div>
                           <p
                             className="line-clamp-2"
                             style={{ color: 'var(--text-primary)' }}
                           >
-                            {post.excerpt || `# ${post.title} ...`}
+                            {post.excerpt}
                           </p>
                         </div>
                       </Link>

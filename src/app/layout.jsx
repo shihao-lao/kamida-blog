@@ -1,10 +1,14 @@
 import "./globals.css";
 import Header from "@/components/Header";
 import { ThemeProvider } from "@/context/ThemeContext";
+import { siteUrl, siteName, siteDescription } from "@/lib/site";
 
 export const metadata = {
-  title: "Kamida Blog",
-  description: "A simple blog built with Next.js",
+  metadataBase: new URL(siteUrl),
+  title: { default: siteName, template: `%s | ${siteName}` },
+  description: siteDescription,
+  openGraph: { title: siteName, description: siteDescription, siteName, locale: "zh_CN", type: "website" },
+  twitter: { card: "summary_large_image" },
 };
 
 const themeInitScript = `

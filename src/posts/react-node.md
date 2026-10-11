@@ -1,165 +1,51 @@
 ---
-title: "ReactNode 与 ReactElement：到底差在哪？"
-date: "2026-2-1"
-tag: "React,TypeScript"
+title: "ReactNode 与 ReactElement：如何为组件内容选择类型"
+date: "2026-02-01"
+updated: "2026-10-11"
+tags: ["React", "TypeScript"]
 category: "前端"
+excerpt: "从 children 和插槽设计出发，比较 ReactNode、ReactElement 与 React.JSX.Element，说明类型约束、运行时判断和 React 19 的版本差异。"
 ---
 
-# ReactNode 与 ReactElement：到底差在哪？
+封装组件时，`children`、`icon`、`renderItem` 都在接收 UI 内容，但它们不一定需要同样的类型。选择的关键是：调用方能传哪些值，以及组件内部会怎样使用这些值。
 
-写 React + TypeScript 的时候，最常见的两个类型就是 `ReactNode` 和 `ReactElement`。它们经常一起出现，比如：
+## ReactElement 描述一个元素
 
-- `children: React.ReactNode`
-- `render(): React.ReactElement`
-
-看起来都像“React 能渲染的东西”，但它们的语义完全不同。理解这俩的差别，会直接影响你写组件 Props、封装 render prop。
-
----
-
-## 一句话结论
-
-- **ReactElement**：一个“React 元素对象”，也就是 JSX 编译后的产物（结构化对象，带 `type/props/key/ref`）。
-- **ReactNode**：一个“可渲染值”的大集合，包含 `ReactElement`，还包含字符串、数字、数组、Fragment、Portal，以及 `null/undefined/boolean` 这类“渲染为空”的值。
-
-换句话说：
-
-> `ReactElement` 是 `ReactNode` 的一个子集；`ReactNode` 才是 “children 能接受什么” 的真正答案。
-
----
-
-## ReactElement：JSX 编译后的对象
-
-你写的 JSX：
+JSX 表达式通常产生一个 React 元素，例如 `<div />` 或 `<Button />`。元素是描述 UI 的对象，不是已经创建的 DOM 节点。理解结构时，可以关注 `type`、`props`、`key`，但不要依赖内部字段或直接修改元素。
 
 ```tsx
-const a = <div className="box" />;
-const b = <MyComp foo={1} />;
-```
+import type { ReactElement } from "react";
 
-最终都会变成“React 元素对象”。在类型层面，它通常对应：
-
-- `React.ReactElement`（更准确、更底层的类型）
-- `JSX.Element`（更常见的 JSX 返回类型，通常等价于 `ReactElement<any, any>` 的别名/包装，取决于 TS/React 版本配置）
-
-一个直观的理解是：`ReactElement` 是“描述 UI 的结构化数据”，像这样：
-
-```ts
-type ReactElementLike = {
-  type: string | Function;
-  props: Record<string, unknown>;
-  key: string | null;
-};
-```
-
-它不是 DOM，也不是 HTML 字符串，而是 React 用来构建 Fiber/协调更新的输入数据。
-
-### 什么时候用 ReactElement？
-
-当你希望调用方“必须传一个组件/标签”，而不是随便传文本、数字、数组时，用 `ReactElement` 更合适：
-
-```tsx
-type Props = {
-  icon: React.ReactElement;
+type IconButtonProps = {
+  icon: ReactElement;
+  label: string;
 };
 
-function Button({ icon }: Props) {
-  return <button className="btn">{icon}Click</button>;
+function IconButton({ icon, label }: IconButtonProps) {
+  return (
+    <button type="button">
+      {icon}
+      {label}
+    </button>
+  );
 }
 
-// ✅ 可以
-<Button icon={<span>🔥</span>} />
-
-// ❌ 不行（因为 string 不是 ReactElement）
-<Button icon={"🔥"} />
+const valid = <IconButton icon={<span aria-hidden="true">★</span>} label="收藏" />;
+// const invalid = <IconButton icon="★" label="收藏" />; // 类型错误
 ```
 
----
+这个约束排除了字符串、数字、普通数组和空值。但它只说明传入的是元素，不能保证是某一种 HTML 标签；`<>...</>` 也是一个元素。React 官方也说明，TypeScript 无法通过这类 JSX 类型约束保证 children 只能是 `<li>` 等特定标签。参见 [React 的 TypeScript 指南](https://react.dev/learn/typescript)。
 
-## ReactNode：React 能“吃下去并渲染”的所有东西
+## ReactNode 表达更宽的内容范围
 
-`ReactNode` 是一个联合类型（大杂烩）。你可以把它理解成：只要 React 渲染器接受，它就算 `ReactNode`。
-
-```tsx
-export type ReactNode =
-  | React$Element<any>
-  | ReactPortal
-  | ReactText
-  | ReactFragment
-  | ReactProvider<any>
-  | ReactConsumer<any>;
-```
-
-按照这份源码定义，`ReactNode` 由下面 6 类组成：
-
-### 1）React$Element<any>（也就是我们常说的 ReactElement）
+`ReactNode` 适合直接放进 JSX 的内容。常见值包含元素、文本、数字、节点集合、Portal，以及不显示内容的 `null`、`undefined`、布尔值。
 
 ```tsx
-<div />
-<MyComp />
-```
+import type { ReactNode } from "react";
 
-### 2）ReactPortal（Portal）
-
-```tsx
-import { createPortal } from "react-dom";
-
-createPortal(<div className="modal">Hi</div>, document.body);
-```
-
-### 3）ReactText（文本）
-
-`ReactText` 通常就是 `string | number`，也就是 React 允许你直接写在 JSX 里的文本节点：
-
-```tsx
-<div>Hello</div>
-<div>{123}</div>
-```
-
-### 4）ReactFragment（Fragment）
-
-Fragment 的作用是把多个子节点组合在一起，但它本身不会渲染成额外的 DOM 节点：
-
-```tsx
-<>
-  <ChildA />
-  <ChildB />
-</>
-```
-
-### 5）ReactProvider<any>（Context Provider）
-
-```tsx
-import React from "react";
-
-const MyContext = React.createContext(null);
-
-<MyContext.Provider value={{ theme: "dark" }}>
-  <Child />
-</MyContext.Provider>;
-```
-
-### 6）ReactConsumer<any>（Context Consumer）
-
-```tsx
-import React from "react";
-
-const MyContext = React.createContext(null);
-
-<MyContext.Consumer>
-  {(value) => <pre>{JSON.stringify(value)}</pre>}
-</MyContext.Consumer>;
-```
-
-补充一点：你在 TypeScript 里常见到的 `React.ReactNode` 往往会比这份定义更宽（例如包含 `null/undefined/boolean`、可迭代结构等）。这类差异通常来自 React/TS 版本、类型定义文件的演进，以及某些类型在不同实现里被拆分或合并。
-
-### 什么时候用 ReactNode？
-
-当你想表达“这里可以放任意可渲染内容”，尤其是 `children`、slot、render 出来的片段，用 `ReactNode` 最合适：
-
-```tsx
 type CardProps = {
-  title: React.ReactNode;
-  children: React.ReactNode;
+  title: ReactNode;
+  children?: ReactNode;
 };
 
 function Card({ title, children }: CardProps) {
@@ -171,64 +57,82 @@ function Card({ title, children }: CardProps) {
   );
 }
 
-// 这些都合法：
-<Card title="标题">正文</Card>
-<Card title={<b>加粗标题</b>}>{123}</Card>
-<Card title={null}>{[<span key="1">a</span>, <span key="2">b</span>]}</Card>
+const cards = (
+  <>
+    <Card title="标题">正文</Card>
+    <Card title={<strong>加粗标题</strong>}>{123}</Card>
+    <Card title={null}>{false}</Card>
+    <Card title="列表">
+      {[<span key="a">A</span>, <span key="b">B</span>]}
+    </Card>
+  </>
+);
 ```
 
----
+“可以作为节点”与“屏幕上一定有内容”不同。`false` 和 `null` 都是合法节点，但不会显示文本。普通对象如 `{ name: "Tom" }` 则不能直接作为 children 渲染，应读取字段或显式序列化。
 
-## ReactNode vs ReactElement：从“约束力度”来理解
+### 类型定义有版本差异
 
-你可以把它们理解为两种不同强度的约束：
+React 的运行时代码、内部 Flow 类型和 `@types/react` 中的 TypeScript 定义不是同一份文件。不要把某个历史版本的 `React$Element` 联合类型直接当成当前 TypeScript 的 `ReactNode`。
 
-- `ReactElement`：强约束。你必须给我一个“元素对象”（JSX 产物）。
-- `ReactNode`：弱约束。你给我任何 React 能渲染的值都行（包括元素、文本、Fragment、Portal、Provider/Consumer 等；不同类型定义的覆盖范围可能略有差异）。
+React 19 的类型定义还覆盖 `bigint` 和受支持的异步节点等情况。Promise 能否用于具体位置，需要结合 React、渲染器、Suspense 和框架的支持判断，不能由此认为任意异步对象都能随意渲染。最准确的范围是项目实际安装的类型声明。参见 [@types/react 的维护源码](https://github.com/DefinitelyTyped/DefinitelyTyped/blob/master/types/react/index.d.ts)。
 
-这直接决定了 API 设计体验：
+Context Provider、Consumer 和 JSX Fragment 生成的内容通常已经属于元素范畴，不需要把它们当成 TypeScript `ReactNode` 中另外几类互不相交的对象。
 
-### 场景 1：你只接受一个“组件块”
-
-比如 `icon`、`header` 必须是一个组件标签，否则 UI 结构不好控制：
+## 组件、元素与组件类型要分开
 
 ```tsx
-type Props = { header: React.ReactElement };
+import type { ComponentType, ReactElement } from "react";
+
+function Badge({ text }: { text: string }) {
+  return <span>{text}</span>;
+}
+
+const element: ReactElement = <Badge text="新文章" />;
+const Component: ComponentType<{ text: string }> = Badge;
+const another = <Component text="推荐" />;
 ```
 
-### 场景 2：你接受“任意内容”
+`Badge` 是组件函数，`<Badge />` 是元素。API 如果需要调用方传一个已经创建的 UI，用 `ReactElement` 或 `ReactNode`；如果需要组件内部自行创建元素并传入 props，则考虑 `ComponentType<Props>`。组件函数本身不是普通的 children。
 
-比如 `children`、`title`、`footer` 可以是文本也可以是组件：
+## React.JSX.Element 用在哪里？
+
+在现代 React TypeScript 项目中，`React.JSX.Element` 表达 JSX 表达式的元素类型。旧资料里常见全局 `JSX.Element`，能否使用取决于类型版本与配置。
+
+组件返回值通常交给 TypeScript 推断即可。如果明确只返回一个元素或 `null`，可以写：
 
 ```tsx
-type Props = { children: React.ReactNode };
+import type { ReactElement } from "react";
+
+function EmptyState({ visible }: { visible: boolean }): ReactElement | null {
+  if (!visible) return null;
+  return <p>暂无文章</p>;
+}
 ```
 
----
+不要把 `ReactElement | null` 当成所有组件都必须遵守的返回类型。组件也可能返回字符串、数字或节点集合；较新的 React 与 TypeScript 类型支持更宽的返回值。显式标注应符合当前组件的真实契约。
 
-## 常见误区：JSX.Element、ReactElement、ReactNode 到底怎么选？
+## 运行时判断：isValidElement 不是可渲染性检查
 
-简单规则：
+```tsx
+import { isValidElement } from "react";
 
-- **写 children / slot**：优先 `React.ReactNode`
-- **写必须是一个元素的 props（比如 icon）**：用 `React.ReactElement`
-- **组件返回值类型**：通常不需要手写；如果一定要写，React 组件返回值更贴近 `React.ReactElement | null`（实际情况依赖你的组件是否可能返回 `null`）
+console.log(isValidElement(<div />)); // true
+console.log(isValidElement(123)); // false
+console.log(isValidElement(null)); // false
+console.log(isValidElement([<div key="a" />])); // false
+```
 
-一个容易踩坑的点是：**组件的返回值常被认为是 `ReactNode`**，但这会让约束过于宽松（比如你可能并不希望函数组件返回 `string`）。实践里更常见的是不写返回类型，让 TS 推导，或者写 `JSX.Element` / `ReactElement | null`。
+数字和数组可以是可渲染节点，但不是单个元素。Portal 也可以渲染，却不会被 `isValidElement` 判断为元素。只有当代码确实需要读取元素属性等操作时，才使用这个判断；它不能回答“这个值是否属于 ReactNode”。参见 [React 的 isValidElement 文档](https://react.dev/reference/react/isValidElement)。
 
----
+## 常见接口如何选择？
 
-## 为什么这俩的差别跟 SSR/SEO/Hydration 有关系？
+| 接口目的 | 常用类型 | 原因 |
+| --- | --- | --- |
+| children、标题、页脚插槽 | `ReactNode` | 接受文本、元素和空内容 |
+| 必须传一个元素的 icon | `ReactElement` | 排除文本、数组和空值 |
+| 组件内部创建 UI 并传 props | `ComponentType<Props>` | 接收组件类型 |
+| renderItem 回调 | `(item: Item) => ReactNode` | 返回内容，类型描述输入与输出 |
+| 明确返回单个元素的函数 | `ReactElement` 或 `React.JSX.Element` | 按函数实际返回值约束 |
 
-因为 Hydration 关注的是：**服务端生成的 HTML 与客户端“用同样的数据渲染出来的 ReactElement 树”是否一致**。在这个过程中：
-
-- `ReactElement` 是结构（树形 UI 描述）
-- `ReactNode` 是你可能塞进树里的各种值（包括空值、条件渲染结果、数组等）
-
-当你在服务端和客户端因为环境差异（时间、随机数、浏览器 API）导致 `ReactNode` 的取值不同，就会出现 hydration mismatch（内容对不上），React 会警告并可能回退到重新渲染。
-
----
-
-## 最后一句
-
-> **ReactElement 是 JSX 编译出来的“元素对象”；ReactNode 是 React 能渲染的“所有东西”。**
+这些类型影响编译期接口设计，本身不会决定 SSR、SEO 或 Hydration。服务端与客户端首轮渲染的数据不一致，才可能造成水合问题；把 `ReactNode` 换成 `ReactElement` 不会自动解决它。相关机制可阅读 [SSR、CSR、SSG 与 SEO](/posts/ssr-csr-seo)。

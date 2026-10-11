@@ -1,263 +1,141 @@
 ---
-title: "SSR,CSR与SEO的关系"
-date: "2026-1-28"
-tag: "JS,SEO"
+title: "SSR、CSR、SSG 与 SEO：首屏内容和交互分别在哪里完成"
+date: "2026-01-28"
+updated: "2026-10-11"
+tags: ["React", "Next.js", "SEO", "渲染"]
 category: "前端"
---- 
-
-# SSR、CSR 与 SEO
-
-我第一次听到 SSR / CSR 的时候，脑子里其实只有一个画面：一堆缩写在跳舞，然后 Next.js / Nuxt.js 又把它们包装成一堆开关（`ssr: true`、`dynamic`、`cache`、`hydration`……），越看越像“玄学”。
-
-但真正把它们看懂以后，会发现本质很朴素：
-
-> 页面里那段可见的 HTML，到底是在哪里“拼出来”的？
-
-这篇文章会把这件事讲清楚。你看完以后，再回去看框架文档，很多配置会变得透明。
-
+excerpt: "沿着请求、HTML 返回和交互接管的过程区分 SSR、CSR、SSG，解释搜索引擎的 JavaScript 渲染与 Hydration 一致性。"
 ---
 
-## 目录
+理解渲染方式，可以把问题拆成两部分：浏览器收到的 HTML 有没有正文，页面交互何时可用。首屏有内容，并不代表按钮已经能处理 React 事件；组件在浏览器里有交互，也不代表正文只能在浏览器生成。
 
-1. [一句话去魅：HTML 是谁拼的？](#一句话去魅html-是谁拼的)
-2. [SSR：概念、区别与最小代码](#ssr概念区别与最小代码)
-3. [CSR：概念、区别与最小代码](#csr概念区别与最小代码)
-4. [SEO 视角：爬虫看到的是什么](#seo-视角爬虫看到的是什么)
-5. [怎么选：用一段对话讲清楚](#怎么选用一段对话讲清楚)
-6. [加一段现实：为什么又流行 Hydration](#加一段现实为什么又流行-hydration)
+## 三种渲染方式的区别
 
----
+| 方式 | 主要内容何时生成 | 首次 HTML | 常见适用场景 |
+| --- | --- | --- | --- |
+| CSR | 浏览器执行 JavaScript 时 | 常见为容器与资源引用 | 交互应用、后台系统 |
+| SSR | 服务端处理请求时 | 包含服务端渲染内容，可流式返回 | 与请求相关的动态页面 |
+| SSG | 构建时预生成 | 包含预生成内容 | 博客、文档、较少更新的页面 |
 
-## 一句话去魅：HTML 是谁拼的？
+实际应用可以混合使用这些方式。初次请求返回 HTML，后续导航在客户端完成，是常见组合。框架还提供缓存、增量更新等机制，不能只凭文件里有没有 `"use client"` 就判断页面属于哪一种。
 
-- **CSR（Client-Side Rendering）客户端渲染** ：浏览器下载 JS 后，自己把内容拼进页面里。
-- **SSR（Server-Side Rendering）服务端渲染**：服务器先把带内容的 HTML 拼好，再发给浏览器。
+## CSR：浏览器完成内容生成
 
-
-
----
-
-## SSR：概念、区别与最小代码
-
-SSR（Server-Side Rendering）的核心是：**服务器在响应请求之前，就把数据填进模板，组装出“带内容的 HTML”并返回**。
-
-### SSR 跟 CSR 的区别（从首屏角度看）
-
-- SSR：首屏内容在 HTML 里，浏览器拿到响应就能先渲染出正文
-- CSR：首屏内容通常不在 HTML 里，需要等 JS 下载、执行、请求数据后再渲染
-
-### SSR 的最小代码（服务端拼好 HTML 再返回）
+典型链路是：请求 HTML 容器，加载 JavaScript，获取数据，再更新 DOM。下面是浏览器中的最小示意，假设页面已经有 `<div id="root"></div>`，并且同源接口返回标题与摘要。
 
 ```js
-async function handleRequest(req, res) {
-  const data = await db.query("SELECT title, summary FROM news LIMIT 1");
+async function showArticle() {
+  const root = document.getElementById("root");
+  if (!root) return;
 
-  const html = `
-    <!DOCTYPE html>
-    <html lang="zh-CN">
-      <head>
-        <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title>${data.title}</title>
-      </head>
-      <body>
-        <div id="root">
-          <h1>${data.title}</h1>
-          <p>${data.summary}</p>
-        </div>
-      </body>
-    </html>
-  `;
+  root.textContent = "加载中…";
 
-  res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.end(html);
-}
-```
+  try {
+    const response = await fetch("/api/article");
+    if (!response.ok) throw new Error("文章加载失败");
+    const article = await response.json();
 
-**体验上的典型表现：**
+    const heading = document.createElement("h1");
+    heading.textContent = article.title;
 
-- 首屏更“稳”：HTML 里就有正文，先渲染再说
-- 交互不一定一开始就有：通常要等客户端 JS 加载完成后再接管事件绑定
+    const paragraph = document.createElement("p");
+    paragraph.textContent = article.summary;
 
----
-
-## CSR：概念、区别与最小代码
-
-CSR（Client-Side Rendering）的核心是：**服务器先返回一个很薄的 HTML 壳（通常只有 root 容器）+ JS 资源；浏览器执行 JS 后再请求数据并生成 DOM**。
-
-### CSR 跟 SSR 的区别（从链路角度看）
-
-- CSR：HTML 壳 -> 下载 JS -> 执行 JS -> 请求数据 -> 生成 DOM
-- SSR：请求数据（服务端）-> 生成 HTML（服务端）-> 返回 HTML -> 浏览器直接渲染
-
-### CSR 的最小代码（浏览器执行 JS 再把内容塞进 root）
-
-服务器返回的 HTML（“查看源代码”里常见）：
-
-```html
-<!DOCTYPE html>
-<html lang="zh-CN">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>News</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script src="/bundle.js"></script>
-  </body>
-</html>
-```
-
-浏览器执行的 JS（bundle.js 的本质）：
-
-```js
-async function main() {
-  const res = await fetch("https://api.example.com/news");
-  const data = await res.json();
-
-  document.getElementById("root").innerHTML = `
-    <h1>${data.title}</h1>
-    <p>${data.summary}</p>
-  `;
+    root.replaceChildren(heading, paragraph);
+  } catch {
+    root.textContent = "暂时无法加载文章，请稍后重试。";
+  }
 }
 
-main();
+showArticle();
 ```
 
-**体验上的典型表现：**
+这里使用 `textContent`，避免把接口返回的文本直接拼进 `innerHTML`。如果确实要展示富文本，应经过可信的渲染与清理流程。
 
-- 首屏是否能尽快看到内容，取决于 JS 下载、执行与数据请求速度
-- JS 出问题时，页面可能长期只剩一个空容器或 Loading
+CSR 的首屏会受到包体、脚本执行和数据请求的共同影响，但并不是所有 CSR 页面都必须等一次额外接口请求：应用可以缓存或提前提供数据。
 
----
+## SSR 与 SSG：正文先进入 HTML
 
-## SEO 视角：爬虫看到的是什么
+SSR 可以先在服务端获取数据，再生成包含标题与正文的 HTML；流式渲染也可以先返回已准备好的部分。浏览器展示内容仍需解析 HTML、CSS 并加载相关资源，所以“SSR 一定更快”不是普遍结论。接口很慢时，服务端响应时间也可能变长。
 
-SEO（搜索引擎优化）是让网站在搜索结果中更具可见度的过程，也称为提升搜索排名。
+SSG 把这一步放到构建阶段。它适合内容可预先确定的文章，通常方便利用静态缓存，但更新内容需要重新构建，或使用框架提供的重新验证机制。
 
-### 爬虫干的事很简单
+### 这个博客属于哪一种？
 
-- 访问你的 URL
-- 拿到返回的 HTML
-- 读里面的文字（标题、段落、结构）
+本博客从本地 Markdown 读取文章，使用 `generateStaticParams` 为已发布文章生成详情路由。当前构建会预生成文章页面，属于 SSG；正文与摘要不依赖读者打开页面后的 AI 请求。
 
-它不会像真实用户那样有耐心“等你页面跑完一堆 JS 再说”。
+主题切换等交互由客户端组件处理。在 Next.js App Router 的首次页面加载中，Client Components 也可以参与服务端预渲染，之后在浏览器接上交互。Server Components 则可以在构建时或服务端执行；它们与“每次请求 SSR”不是同一个概念。参见 [Next.js 的 Server 与 Client Components 文档](https://nextjs.org/docs/app/getting-started/server-and-client-components)。
 
-### 爬虫遇到 CSR：可能只抄到空壳
+## SEO：能渲染 JavaScript，不等于没有成本
 
-如果你的正文内容要等 JS 执行后才生成，那么爬虫拿到的可能是：
+Google 的处理包含抓取、渲染和索引，能够执行 JavaScript。把爬虫一概说成“只读 HTML，不会跑 JS”是不准确的。脚本是否可访问、资源是否被阻止、接口是否成功，都会影响渲染；其他抓取器和分享预览服务的能力也不一定相同。参见 [Google 的 JavaScript SEO 文档](https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics)。
 
-```html
-<div id="root"></div>
-<script src="/bundle.js"></script>
-```
+让核心正文直接存在于响应 HTML，可以减少对浏览器脚本执行的依赖。除此之外，还应检查：
 
-这时问题就来了：
+- 每篇内容有稳定、可访问的 URL，并返回正确的 HTTP 状态码。
+- 标题、描述、语义标题层级与实际内容一致。
+- canonical 指向正式地址，站内链接使用可抓取的链接。
+- 站点地图包含已发布页面，草稿与不存在的页面不会伪装成正常文章。
+- 内容有实际信息价值，页面在移动设备上可阅读。
 
-- 有些爬虫会执行 JS，但能力、成本、等待时间都有限
-- 有些爬虫干脆不执行 JS 或执行得很不完整
+SSR 或 SSG 能改善内容获取方式，但不能保证收录或排名；sitemap 也只是帮助发现 URL。
 
- 结果就是：**它可能“看不见”你的正文内容**，收录和排名自然容易吃亏。
+## Hydration：复用 HTML，再接上交互
 
-### 爬虫遇到 SSR：正文就在 HTML 里
+使用 React 时，服务端可以先生成 HTML，客户端再用 `hydrateRoot` 复用已有 DOM 并接上状态与事件处理。下面演示共享组件的原则，不是一套直接运行的完整构建项目；服务端需要 JSX 编译，客户端模块需要打包。
 
-SSR 返回的 HTML 本身就包含标题段落：
+共享组件 `Counter.jsx`：
 
-```html
-<h1>SSR、CSR 与 SEO：把“框架滤镜”摘掉以后</h1>
-<p>这篇文章尽量用人话把这件事讲清楚……</p>
-```
+```jsx
+import { useState } from "react";
 
-对爬虫来说这非常友好：它不需要执行 JS，也能把核心内容抄走。
-
-所以你经常会听到一句总结（它其实不玄学）：
-
-- **内容型页面（博客/商品页/落地页）更适合 SSR（或至少首屏可见内容来自服务器）**
-
----
-
-## 怎么选：用一段对话讲清楚
-
-如果你的页面以“内容展示”为主（博客、商品详情、落地页），更推荐 SSR 或至少保证首屏内容能直接从服务器返回，因为正文在 HTML 里会让首屏展示更稳定，也更利于爬虫抓取；反过来，如果是后台管理系统这类强交互页面，SEO 基本不重要，CSR 往往更合适，服务器只需输出静态资源，更多计算放在客户端完成。需要注意的是，“SSR 更快”更准确的含义是“首屏更快更确定”：SSR 让文字随 HTML 一起到达，而 CSR 的首屏速度会更依赖 JS 包体、网络状况和数据接口性能。很多框架引入 Hydration 的原因也很现实：首次用 SSR 解决首屏与 SEO，随后再用客户端 JS 接上交互，让体验接近 CSR。
-
----
-
-## 加一段现实：为什么又流行 Hydration
-
-Hydration 用 React 的案例来讲解，他是一套非常具体的机制：**服务器先用 `react-dom/server` 生成 HTML（让首屏内容可见、利于 SEO），浏览器再用 `react-dom/client` 的 `hydrateRoot` 在同一份 DOM 上挂载 React，把事件处理器和状态逻辑接上去**。从用户视角看，页面先“能看见”，随后变得“能点、能交互”；从工程视角看，它把 SSR 的首屏优势和 CSR 的交互优势拼在了一起。
-
-下面给一个不依赖框架的最小示意：服务端负责吐出一份已经包含按钮与初始计数的 HTML，客户端用 `hydrateRoot` 对这份 HTML 进行水合。
-
-### 1）服务端：用 react-dom/server 生成 HTML
-
-```js
-import express from "express";
-import React from "react";
-import { renderToString } from "react-dom/server";
-
-function App({ initialCount }) {
-  return (
-    <div>
-      <button id="like">👍 Like</button>
-      <span id="count">{initialCount}</span>
-    </div>
-  );
-}
-
-const app = express();
-app.use(express.static("public"));
-
-app.get("/", (req, res) => {
-  const initialCount = 0;
-  const html = renderToString(<App initialCount={initialCount} />);
-
-  res.setHeader("Content-Type", "text/html; charset=utf-8");
-  res.end(`<!DOCTYPE html>
-<html lang="zh-CN">
-  <head><meta charset="UTF-8" /><title>Hydration</title></head>
-  <body>
-    <div id="root">${html}</div>
-    <script>window.__INITIAL_COUNT__=${initialCount}</script>
-    <script src="/client.js"></script>
-  </body>
-</html>`);
-});
-
-app.listen(3000);
-```
-
-### 2）客户端：用 hydrateRoot 接管同一份 DOM
-
-```js
-import React, { useState } from "react";
-import { hydrateRoot } from "react-dom/client";
-
-function App({ initialCount }) {
+export default function Counter({ initialCount }) {
   const [count, setCount] = useState(initialCount);
+
   return (
-    <div>
-      <button onClick={() => setCount((c) => c + 1)}>👍 Like</button>
-      <span>{count}</span>
-    </div>
+    <button type="button" onClick={() => setCount((value) => value + 1)}>
+      点赞：{count}
+    </button>
   );
 }
-
-hydrateRoot(
-  document.getElementById("root"),
-  <App initialCount={window.__INITIAL_COUNT__ ?? 0} />
-);
 ```
 
-这个例子的关键点是：**服务端和客户端渲染出的 DOM 结构要一致**，否则会出现 hydration mismatch（React 会警告并可能回退到重新渲染）。这也是为什么框架会非常强调“同一份数据驱动同一份 UI”，以及为什么你会看到它们把初始数据序列化进页面里再在客户端读出来。
+服务端生成内容的片段：
 
----
+```jsx
+import { renderToString } from "react-dom/server";
+import Counter from "./Counter.jsx";
 
-## 最后一句
+const html = renderToString(<Counter initialCount={0} />);
+// 将 html 放入响应中的 <div id="root">...</div>，并加载打包后的客户端脚本。
+```
 
-以后再看到 SSR / CSR 这些概念，不用背定义，问自己三个问题就够了：
+客户端入口：
 
-1. 首屏 HTML 里有没有正文内容？
-2. 正文内容是不是必须等 JS 执行才出现？
-3. 交互是从一开始就有，还是后面“接上去”的？
+```jsx
+import { hydrateRoot } from "react-dom/client";
+import Counter from "./Counter.jsx";
+
+const root = document.getElementById("root");
+if (root) {
+  hydrateRoot(root, <Counter initialCount={0} />);
+}
+```
+
+两端使用同一个组件和初始值，首轮输出才容易保持一致。若真实数据来自服务端，应通过框架提供的安全数据传递机制共享，不要随意把未经处理的 JSON 插入脚本标签。参见 [React 的 hydrateRoot 文档](https://react.dev/reference/react-dom/client/hydrateRoot)。
+
+## 常见的水合不一致原因
+
+- 渲染时读取 `Date.now()` 或随机数，两端得到不同结果。
+- 首次渲染直接依据 `window`、`localStorage` 分支，服务端与浏览器输出不同。
+- 使用不同的初始数据、时区或格式化规则。
+- HTML 嵌套不合法，浏览器修正 DOM 后与 React 预期不同。
+
+处理时先让服务端与客户端首轮结果一致，再把确实依赖浏览器的更新放到合适的客户端生命周期中。`suppressHydrationWarning` 只适合有限场景，不能用来掩盖整个页面结构的差异。
+
+## 如何选择？
+
+内容较稳定的博客和文档，可以优先考虑 SSG；需要请求上下文的数据，再考虑服务端动态渲染与缓存。登录后的后台通常不依赖搜索收录，可以把客户端交互作为重点。交互组件多并不意味着必须让整页只做 CSR。
+
+做决定前，把首屏内容、数据更新频率、交互复杂度和缓存需求写清楚，比先选一个缩写更有效。
 

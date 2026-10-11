@@ -2,14 +2,57 @@
 
 ## 技术栈
 
-- **框架**：Next.js 14（App Router）
+- **框架**：Next.js 16（App Router，文章静态生成）
 - **样式**：Tailwind CSS + PostCSS
 - **语言**：JavaScript（可扩展 TypeScript）
-- **字体优化**：next/font（Geist 字体）
+- **内容**：Markdown + YAML frontmatter，统一文章元数据与 HTML 清理
 - **部署平台**：Vercel
 - **代码规范**：ESLint + jsconfig.json
 
 [👉 在线访问博客](https://kamida-blog.vercel.app)
+
+## 本地开发与检查
+
+使用 Node.js 22 或更新版本，统一使用 npm 和仓库中的 package-lock.json：
+
+```bash
+npm ci
+npm run dev
+npm run lint
+npm run test
+npm run build
+```
+
+## 添加与发布文章
+
+在 `src/posts` 添加 Markdown，文件名使用小写字母、数字和连字符，如 `react-hooks.md`：
+
+```yaml
+---
+title: "React Hooks 实践"
+date: "2026-10-11"
+category: "前端"
+tags: ["React", "JavaScript"]
+excerpt: "文章的简短介绍，用于列表、分享和搜索结果。"
+draft: false
+---
+```
+
+`title` 和 `date` 必填，日期必须有效；旧的未补零日期与 `tag` 字符串仍可读取，但新文章统一使用上述格式。`excerpt` 缺省时从正文提取，`category` 缺省时归入“未分类”。可选 `updated` 表示最近内容更新时间，不能早于发布日期。`draft: true` 的文章不会出现在列表、静态路由或站点地图中，也不能通过详情地址访问。
+
+修改文章后重新构建并部署。每篇文章包含独立标题、描述、canonical 与 Open Graph 信息；站点提供 `/sitemap.xml`、`/robots.txt` 和 `/opengraph-image`。部署到自定义域名时通过 `SITE_URL` 配置正式地址。
+
+## AI 总结
+
+复制 `.env.example` 为 `.env.local`，填写 `CHATANYWHERE_API_KEY`，然后在发布前运行：
+
+```bash
+npm run summaries
+```
+
+此命令会将已发布文章发送给 ChatAnywhere，串行生成并保存到 `src/generated/summaries.json`。已有且内容未变的总结直接跳过；正文、标题或提示词版本变化会使旧总结失效。失败时保留已成功生成的结果，重新运行即可继续。单篇正文超过 30,000 字符时不会截断生成，应自行整理摘要。
+
+将生成的 JSON 和文章一起提交、构建、部署即可。读者访问文章时不调用 AI 服务；未找到对应缓存、缓存过期或条目格式错误时显示文章摘要，页面不会暴露密钥配置或第三方错误。`src/generated/summaries.json` 需保留为有效 JSON 文件；空缓存使用 `{}`，JSON 语法错误会在构建时报告。API Key 仅保存在本机环境文件中，网站部署本身不需要此密钥。
 
 ## 个人心得
 - 在开发这个博客的过程中，我深刻体会到：

@@ -1,574 +1,124 @@
 ---
-title: "从零开始：如何在本地部署你的AI编程助手（CoPaw）"
+title: "从 CoPaw 到 QwenPaw：本地 AI 助手的安装与模型配置"
 date: "2026-02-08"
-tag: "AI,开发工具,自动化,CoPaw"
+updated: "2026-10-11"
+tags: ["AI", "开发工具", "本地部署", "QwenPaw"]
 category: "开发工具"
-excerpt: "本文详细介绍了如何在本地环境中部署功能强大的AI编程助手CoPaw，涵盖环境准备、安装步骤、配置优化以及实际使用技巧，帮助你打造私有的智能开发环境。"
+excerpt: "依据当前官方文档整理 QwenPaw（原 CoPaw）的安装、初始化与模型配置，区分本地运行和本地推理，并提供首次使用的验证方法。"
 ---
 
-# 从零开始：如何在本地部署你的AI编程助手（CoPaw）
+本地部署 AI 助手，首先要区分两件事：助手程序运行在哪里，模型推理发生在哪里。程序装在电脑上，并不代表所有内容都不会离开电脑；连接云端模型时，请求中的内容仍会发送到模型服务商。
 
-## 引言
+> 本文于 2026-10-11 核对更新。原 CoPaw 官方仓库地址目前重定向到 QwenPaw，本文按当前名称和文档整理，保留原文章 URL。以下是文档核对后的操作指南，不代表已在所有系统和硬件上实测。[官方仓库](https://github.com/agentscope-ai/QwenPaw)
 
-在当今快节奏的开发环境中，拥有一个能够理解代码、自动完成任务、甚至帮你调试的AI助手已经成为提高开发效率的关键。今天，我将带你从零开始，在本地部署一个功能强大的AI编程助手——CoPaw。
+## 先选择模型运行方式
 
-CoPaw不仅仅是一个聊天机器人，它是一个能够：
-- 理解你的代码库
-- 自动执行重复性任务
-- 帮你调试和优化代码
-- 管理你的开发工作流
-- 与各种开发工具集成
+| 方式 | 助手程序 | 模型推理 | 主要准备 |
+| --- | --- | --- | --- |
+| 本地运行 + 云端模型 | 本机 | 服务商 | API Key、网络与调用额度 |
+| 本地运行 + 本地模型 | 本机 | 本机模型服务 | 模型文件与足够的硬件资源 |
 
-## 为什么选择本地部署？
+本地模型无需云端推理 API Key，但安装、下载模型和联网工具仍可能需要网络。是否能够完全离线，要逐项检查模型、搜索、消息渠道和第三方工具，而不能仅凭“本地部署”判断。
 
-### 优势
-1. **数据安全**：所有代码和对话都保留在本地
-2. **无网络依赖**：离线环境下也能工作
-3. **完全控制**：可以自定义所有功能
-4. **成本效益**：无需支付API调用费用（使用本地模型时）
-5. **隐私保护**：敏感代码不会上传到云端
+首次使用建议先跑通控制台和一种模型，再接入消息渠道与自动化任务，便于定位问题。
 
-### 适用场景
-- 企业内部的私有代码库
-- 需要高度保密性的项目
-- 网络环境受限的开发环境
-- 希望深度定制AI行为的团队
+## 1. 准备独立的 Python 环境
 
-## 环境准备
+当前项目要求 Python `>=3.11,<3.14`，即 3.11 至 3.13。硬件需求主要由模型大小、量化方式和上下文长度决定，不能用一个固定内存数字保证所有模型可用。参见 [项目依赖声明](https://github.com/agentscope-ai/QwenPaw/blob/main/pyproject.toml)。
 
-### 系统要求
-- **操作系统**：Windows 10/11, macOS 10.15+, Ubuntu 18.04+
-- **内存**：至少8GB RAM（推荐16GB+）
-- **存储**：至少10GB可用空间
-- **Python**：3.8或更高版本
-- **Node.js**：16.x或更高版本
+下面假设 `python` 已指向受支持的 Python。先检查版本，再创建虚拟环境：
 
-### 必要工具安装
-
-#### 1. 安装Python和pip
 ```bash
-# Windows（使用PowerShell）
-winget install Python.Python.3.11
-
-# macOS
-brew install python
-
-# Ubuntu/Debian
-sudo apt update
-sudo apt install python3 python3-pip
+python --version
+python -m venv .venv
 ```
 
-#### 2. 安装Node.js和npm
+Windows PowerShell 激活环境：
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+macOS / Linux 激活环境：
+
 ```bash
-# Windows
-winget install OpenJS.NodeJS
-
-# macOS
-brew install node
-
-# Ubuntu/Debian
-curl -fsSL https://deb.nodesource.com/setup_18.x | sudo -E bash -
-sudo apt install -y nodejs
+source .venv/bin/activate
 ```
 
-#### 3. 安装Git
+两种激活方式根据系统择一。若 PowerShell 的执行策略阻止激活，可以使用 `.\.venv\Scripts\python.exe` 和 `.\.venv\Scripts\qwenpaw.exe` 的完整路径执行后续命令，不必为了这一步全局关闭执行策略。
+
+## 2. 安装、初始化并启动
+
+激活后执行：
+
 ```bash
-# Windows
-winget install Git.Git
-
-# macOS
-brew install git
-
-# Ubuntu/Debian
-sudo apt install git
+python -m pip install qwenpaw
+qwenpaw init --defaults
+qwenpaw app
 ```
 
-## CoPaw安装步骤
+`init --defaults` 创建默认配置，不代表模型已经配置完成。初次启动后打开 `http://127.0.0.1:8088/`，继续设置模型。安装发行包时，不需要照搬源码开发中的前端构建步骤，也不需要自行创建 PostgreSQL 或运行不存在的 `manage.py`。参见 [官方快速开始](https://github.com/agentscope-ai/QwenPaw/blob/main/website/public/docs/quickstart.en.md)。
 
-### 步骤1：克隆CoPaw仓库
+如果已经有旧配置，先查看当前版本的迁移说明和备份方式，不要直接用强制初始化覆盖。需要复现环境时，记录实际安装版本：
+
 ```bash
-# 创建项目目录
-mkdir ~/projects
-cd ~/projects
-
-# 克隆CoPaw仓库
-git clone https://github.com/yourusername/copaw.git
-cd copaw
+python -m pip show qwenpaw
+qwenpaw --help
 ```
 
-### 步骤2：安装Python依赖
-```bash
-# 创建虚拟环境（推荐）
-python -m venv venv
+## 3. 在控制台配置模型
 
-# 激活虚拟环境
-# Windows
-venv\Scripts\activate
-# macOS/Linux
-source venv/bin/activate
+进入 **Settings → Models**，配置供应商与模型，并设置默认模型。至少要有一个可用模型，控制台打开本身不代表可以正常对话。
 
-# 安装依赖
-pip install -r requirements.txt
-```
+使用云端模型时，选择实际供应商，填写它的 API Key，并测试所选模型是否可用。不要把密钥写进文章、截图或仓库。
 
-### 步骤3：安装Node.js依赖
-```bash
-# 安装前端依赖
-cd frontend
-npm install
+使用本地模型时，可以选择官方支持的 QwenPaw Local、Ollama 或 LM Studio。先确认模型服务已经运行，再检查连接地址与模型名称；Ollama 和 LM Studio 需要单独安装。当前文档对上下文长度等选项有要求，应结合显存、内存和实际模型逐项配置。参见 [官方模型配置](https://github.com/agentscope-ai/QwenPaw/blob/main/website/public/docs/models.en.md)。
 
-# 安装后端依赖
-cd ../backend
-npm install
-```
+模型下载完成、服务连接成功、模型可正常生成，是三个不同的检查点。只测试连接还不足以证明长上下文和工具调用都能工作。
 
-### 步骤4：配置环境变量
-创建 `.env` 文件：
-```bash
-# 在项目根目录创建
-cp .env.example .env
-```
+## 4. 用一个小任务验证完整链路
 
-编辑 `.env` 文件：
-```env
-# API配置
-OPENAI_API_KEY=your_api_key_here  # 如果需要使用OpenAI API
-ANTHROPIC_API_KEY=your_api_key_here  # 如果需要使用Claude
+第一次对话可以使用公开的短代码，例如：
 
-# 本地模型配置（如果使用本地LLM）
-LOCAL_MODEL_PATH=./models/llama-2-7b-chat.gguf
-LOCAL_MODEL_TYPE=llama
+```text
+解释下面函数的输入、输出和一个边界情况。只分析，不执行命令，也不修改文件：
 
-# 服务器配置
-PORT=3000
-HOST=localhost
-
-# 数据库配置
-DATABASE_URL=sqlite:///./copaw.db
-
-# 安全配置
-SECRET_KEY=your_secret_key_here
-JWT_SECRET=your_jwt_secret_here
-```
-
-### 步骤5：初始化数据库
-```bash
-# 运行数据库迁移
-python manage.py db init
-python manage.py db migrate
-python manage.py db upgrade
-```
-
-## 配置本地大语言模型（可选但推荐）
-
-### 选项1：使用Ollama（最简单）
-```bash
-# 安装Ollama
-# Windows
-curl -fsSL https://ollama.com/install.sh | sh
-
-# macOS/Linux
-curl -fsSL https://ollama.com/install.sh | sh
-
-# 下载模型
-ollama pull llama2:7b
-ollama pull codellama:7b
-
-# 运行Ollama服务
-ollama serve
-```
-
-### 选项2：使用llama.cpp（性能最好）
-```bash
-# 克隆llama.cpp
-git clone https://github.com/ggerganov/llama.cpp
-cd llama.cpp
-
-# 编译
-make
-
-# 下载模型（以CodeLlama为例）
-wget https://huggingface.co/TheBloke/CodeLlama-7B-GGUF/resolve/main/codellama-7b.Q4_K_M.gguf
-
-# 运行服务器
-./server -m codellama-7b.Q4_K_M.gguf -c 2048 --port 8080
-```
-
-### 选项3：使用LM Studio（图形界面）
-1. 下载并安装 [LM Studio](https://lmstudio.ai/)
-2. 在模型库中搜索并下载需要的模型
-3. 启动本地服务器
-
-## 启动CoPaw服务
-
-### 启动后端服务
-```bash
-# 在项目根目录
-cd backend
-
-# 开发模式
-npm run dev
-
-# 生产模式
-npm start
-```
-
-### 启动前端服务
-```bash
-# 在新终端中
-cd frontend
-
-# 开发模式
-npm run dev
-
-# 构建生产版本
-npm run build
-npm run start
-```
-
-### 使用Docker Compose（推荐用于生产）
-```yaml
-# docker-compose.yml
-version: '3.8'
-
-services:
-  postgres:
-    image: postgres:15
-    environment:
-      POSTGRES_DB: copaw
-      POSTGRES_USER: copaw
-      POSTGRES_PASSWORD: copaw_password
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-
-  backend:
-    build: ./backend
-    ports:
-      - "3000:3000"
-    environment:
-      DATABASE_URL: postgresql://copaw:copaw_password@postgres/copaw
-      LOCAL_MODEL_URL: http://llm:8080
-    depends_on:
-      - postgres
-      - llm
-
-  frontend:
-    build: ./frontend
-    ports:
-      - "3001:3000"
-    depends_on:
-      - backend
-
-  llm:
-    image: ghcr.io/ollama/ollama:latest
-    ports:
-      - "11434:11434"
-    volumes:
-      - ollama_data:/root/.ollama
-
-volumes:
-  postgres_data:
-  ollama_data:
-```
-
-启动所有服务：
-```bash
-docker-compose up -d
-```
-
-## 基本使用教程
-
-### 1. 连接到CoPaw
-打开浏览器，访问 `http://localhost:3001`
-
-### 2. 配置你的工作空间
-```javascript
-// CoPaw会自动检测你的项目结构
-// 你也可以手动配置工作空间
-{
-  "workspace": "/path/to/your/project",
-  "exclude": ["node_modules", ".git", "dist"],
-  "include": ["*.js", "*.ts", "*.py", "*.md"]
+function sum(values) {
+  return values.reduce((total, value) => total + value, 0);
 }
 ```
 
-### 3. 常用命令示例
+收到回答后，再确认当前选择的是哪个模型、请求走本地还是云端。接着用一个隔离的示例目录测试文件读取；需要修改时，检查差异和运行结果。
 
-#### 代码分析
-```
-/analyze src/components/Button.js
-```
+测试应从小任务逐步扩大：短文本对话能排查模型连接，文件分析能验证工具权限，修改与运行则能验证更完整的工作流。它们不能相互替代。
 
-#### 自动重构
-```
-/refactor src/utils/helpers.js --pattern="提取重复逻辑"
-```
+## 5. 扩展能力时从 Skills 开始
 
-#### 调试帮助
-```
-/debug "为什么这个函数返回undefined?"
-```
+当前项目通过 Skills 等机制扩展任务能力，可以从控制台管理。自定义技能通常以 `SKILL.md` 描述任务规则，并按需要附带脚本或资源；原教程中的 `from copaw.skill import Skill` 不能当作当前官方接口使用。实际目录和启用方式请参考 [官方 Skills 文档](https://github.com/agentscope-ai/QwenPaw/blob/main/website/public/docs/skills.en.md)。
 
-#### 测试生成
-```
-/test src/services/api.js --framework=jest
-```
+例如，代码检查技能可以规定读取目标文件、列出问题、提出修改，再执行项目已有检查。不要仅写“完成重构”，应明确允许访问的目录、预期输出和验证方式。
 
-### 4. 自定义技能开发
-```python
-# skills/custom_skill.py
-from copaw.skill import Skill
+## 常见问题如何定位？
 
-class MyCustomSkill(Skill):
-    name = "custom_skill"
-    description = "我的自定义技能"
-    
-    async def execute(self, context, args):
-        # 你的自定义逻辑
-        return {"result": "任务完成"}
-```
+| 现象 | 优先检查 |
+| --- | --- |
+| qwenpaw 命令不存在 | 虚拟环境是否激活，pip 与 python 是否来自同一环境 |
+| 安装失败 | Python 版本、安装错误日志、平台依赖和网络 |
+| 控制台打不开 | 进程是否启动成功、端口和监听地址 |
+| 对话失败 | 默认模型、模型名称、API Key 或本地模型服务 |
+| 本地生成很慢 | 模型大小、上下文长度、硬件加速和资源占用 |
 
-## 高级配置
+端口占用时可以在确认当前版本支持参数后换一个本地端口：
 
-### 集成开发环境插件
-
-#### VS Code扩展
-```json
-// .vscode/settings.json
-{
-  "copaw.enabled": true,
-  "copaw.serverUrl": "http://localhost:3000",
-  "copaw.autoSuggest": true,
-  "copaw.codeCompletion": true
-}
-```
-
-#### JetBrains IDE插件
-1. 在插件市场搜索 "CoPaw"
-2. 安装并配置服务器地址
-3. 启用代码分析和自动完成
-
-### 配置Webhook和自动化
-```yaml
-# copaw.config.yaml
-webhooks:
-  - name: "on-commit"
-    url: "http://localhost:3000/webhook/commit"
-    events: ["commit"]
-    
-automations:
-  - name: "auto-document"
-    trigger: "file-change"
-    pattern: "**/*.js"
-    action: "generate-docs"
-    
-  - name: "lint-on-save"
-    trigger: "file-save"
-    pattern: "**/*.{js,ts}"
-    action: "run-linter"
-```
-
-### 安全配置
 ```bash
-# 启用HTTPS
-openssl req -x509 -newkey rsa:4096 -keyout key.pem -out cert.pem -days 365
-
-# 配置防火墙
-# Windows
-New-NetFirewallRule -DisplayName "CoPaw" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow
-
-# Linux
-sudo ufw allow 3000/tcp
-sudo ufw enable
+qwenpaw app --help
+qwenpaw app --host 127.0.0.1 --port 8089
 ```
 
-## 故障排除
+浏览器地址相应改为 `http://127.0.0.1:8089/`。这些参数可在 [官方启动命令源码](https://github.com/agentscope-ai/QwenPaw/blob/main/src/qwenpaw/cli/app_cmd.py)核对。没有必要先结束不明进程、删除模型或重置数据库。
 
-### 常见问题及解决方案
+## 日常使用要记录什么？
 
-#### 1. 端口被占用
-```bash
-# 查找占用端口的进程
-# Windows
-netstat -ano | findstr :3000
+记录软件版本、模型名称、关键配置和验证任务，更新前保存配置与需要保留的数据。保持控制台只在预期的本地范围可访问；需要远程接入时，另行配置认证与网络访问控制。
 
-# Linux/macOS
-lsof -i :3000
-
-# 杀死进程
-kill -9 <PID>
-```
-
-#### 2. 内存不足
-```bash
-# 调整Node.js内存限制
-export NODE_OPTIONS="--max-old-space-size=4096"
-
-# 调整Python内存使用
-export PYTHONMALLOC=malloc
-```
-
-#### 3. 模型加载失败
-```bash
-# 检查模型文件
-ls -lh ./models/
-
-# 验证模型格式
-file ./models/your-model.gguf
-
-# 重新下载模型
-rm ./models/your-model.gguf
-wget https://example.com/your-model.gguf
-```
-
-#### 4. 数据库连接问题
-```bash
-# 检查数据库服务
-sudo systemctl status postgresql
-
-# 重置数据库
-python manage.py db downgrade
-python manage.py db upgrade
-```
-
-## 性能优化
-
-### 1. 启用缓存
-```python
-# config/cache.py
-CACHE_CONFIG = {
-    "type": "redis",
-    "host": "localhost",
-    "port": 6379,
-    "db": 0,
-    "default_timeout": 300
-}
-```
-
-### 2. 配置负载均衡
-```nginx
-# nginx.conf
-upstream copaw_backend {
-    server localhost:3000;
-    server localhost:3001;
-    server localhost:3002;
-}
-
-server {
-    listen 80;
-    server_name copaw.local;
-    
-    location / {
-        proxy_pass http://copaw_backend;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-    }
-}
-```
-
-### 3. 监控和日志
-```bash
-# 使用PM2管理进程
-npm install -g pm2
-pm2 start ecosystem.config.js
-pm2 monit
-pm2 logs
-```
-
-## 扩展功能
-
-### 1. 添加新的工具集成
-```python
-# tools/git_tool.py
-class GitTool:
-    def get_current_branch(self):
-        return subprocess.check_output(["git", "branch", "--show-current"]).decode().strip()
-    
-    def get_diff(self):
-        return subprocess.check_output(["git", "diff"]).decode()
-```
-
-### 2. 创建自定义工作流
-```yaml
-# workflows/code_review.yaml
-name: "自动代码审查"
-steps:
-  - name: "代码分析"
-    tool: "code_analyzer"
-    
-  - name: "安全检查"
-    tool: "security_scanner"
-    
-  - name: "性能检查"
-    tool: "performance_checker"
-    
-  - name: "生成报告"
-    tool: "report_generator"
-```
-
-### 3. 开发浏览器扩展
-```javascript
-// browser-extension/content.js
-chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-  if (request.action === "analyzePage") {
-    const code = document.querySelector("pre code").textContent;
-    analyzeWithCoPaw(code).then(sendResponse);
-    return true;
-  }
-});
-```
-
-## 最佳实践
-
-### 1. 版本控制
-```bash
-# 将CoPaw配置加入版本控制
-git add copaw.config.yaml .env.example
-git commit -m "添加CoPaw配置"
-```
-
-### 2. 定期备份
-```bash
-# 备份数据库
-pg_dump copaw > backup_$(date +%Y%m%d).sql
-
-# 备份配置
-tar -czf copaw_backup_$(date +%Y%m%d).tar.gz ./config ./models
-```
-
-### 3. 安全更新
-```bash
-# 定期更新依赖
-npm audit fix
-pip list --outdated | cut -d' ' -f1 | xargs -n1 pip install -U
-
-# 更新模型
-ollama pull llama2:latest
-```
-
-## 结论
-
-通过本文的详细指南，你已经成功在本地部署了一个功能完整的AI编程助手。CoPaw不仅能够显著提高你的开发效率，还能帮助你学习最佳实践、发现潜在问题，并自动化重复性任务。
-
-### 下一步建议：
-1. **深入定制**：根据你的工作流调整CoPaw的配置
-2. **开发技能**：创建针对你项目需求的专属技能
-3. **团队推广**：在团队中分享使用经验，建立最佳实践
-4. **贡献社区**：将你的改进提交到开源项目
-
-记住，AI助手的力量在于它能够学习和适应。随着你使用时间的增加，CoPaw会越来越了解你的编码风格和项目需求，成为你不可或缺的开发伙伴。
-
----
-
-**资源链接**：
-- [CoPaw官方文档](https://docs.copaw.dev)
-- [GitHub仓库](https://github.com/yourusername/copaw)
-- [问题反馈](https://github.com/yourusername/copaw/issues)
-- [社区讨论](https://discord.gg/copaw)
-
-**更新日志**：
-- 2026-02-08：初始版本发布
-- 计划更新：添加更多集成工具、优化性能指南
-
-**作者**：你的名字  
-**标签**：#AI助手 #本地部署 #开发工具 #自动化 #编程助手
+“服务启动成功”“模型调用成功”“能完成目标任务”是三层结果。只有逐层验证，才能判断这套助手是否适合当前开发环境。

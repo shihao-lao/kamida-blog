@@ -6,24 +6,30 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "summaries": "node scripts/generate-summaries.mjs",
+    "test": "node --conditions=react-server --test tests/*.test.mjs"
   },
   "dependencies": {
+    "@next/env": "16.4.0",
     "axios": "^1.13.4",
     "date-fns": "^4.1.0",
     "framer-motion": "^12.23.25",
-    "gray-matter": "^4.0.3",
     "highlight.js": "^11.11.1",
     "lucide-react": "^0.554.0",
     "marked": "^17.0.0",
-    "next": "16.0.7",
-    "react": "19.2.0",
-    "react-dom": "19.2.0"
+    "next": "16.4.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0",
+    "sanitize-html": "2.18.0",
+    "server-only": "0.0.1",
+    "yaml": "2.9.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "eslint": "^9",
-    "eslint-config-next": "16.0.2",
+    "eslint-config-next": "16.4.0",
     "tailwindcss": "^4"
-  }
+  },
+  "type": "module"
 }
