@@ -2,6 +2,19 @@
 
 import { useState, useEffect } from "react";
 
+async function fetchPage(slug, cursor, signal) {
+  const query = new URLSearchParams({ slug, limit: "20" });
+  if (cursor) query.set("cursor", cursor);
+  const response = await fetch(`/api/comments?${query}`, { signal, cache: "no-store" });
+  const result = await response.json();
+  if (!response.ok || !result.success) {
+    const error = new Error(result.error || "评论加载失败，请重试");
+    error.unavailable = response.status === 503;
+    throw error;
+  }
+  return result;
+}
+
 function formatTime(dateStr) {
   const date = new Date(dateStr);
   const now = new Date();
@@ -24,23 +37,52 @@ export default function CommentSection({ slug }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [readError, setReadError] = useState("");
+  const [unavailable, setUnavailable] = useState(false);
+  const [nextCursor, setNextCursor] = useState(null);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   const [nickname, setNickname] = useState("");
   const [content, setContent] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
-    fetch(`/api/comments?slug=${encodeURIComponent(slug)}`, { signal: controller.signal })
-      .then((res) => res.json())
-      .then((data) => {
-        if (!controller.signal.aborted && data.success) setComments(data.data);
+    fetchPage(slug, null, controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setComments(result.data);
+        setNextCursor(result.pagination.nextCursor);
       })
-      .catch(() => {})
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        setReadError(error.message);
+        setUnavailable(Boolean(error.unavailable));
+      })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
   }, [slug]);
+
+  const loadMore = async () => {
+    setLoadingMore(true);
+    setReadError("");
+    try {
+      const result = await fetchPage(slug, nextCursor);
+      setComments((previous) => {
+        const unique = new Map((nextCursor ? previous : []).map((comment) => [comment._id, comment]));
+        result.data.forEach((comment) => unique.set(comment._id, comment));
+        return [...unique.values()];
+      });
+      setNextCursor(result.pagination.nextCursor);
+      setUnavailable(false);
+    } catch (error) {
+      setReadError(error.message);
+      setUnavailable(Boolean(error.unavailable));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -68,10 +110,11 @@ export default function CommentSection({ slug }) {
       const data = await res.json();
 
       if (data.success) {
-        setComments((prev) => [data.data, ...prev]);
+        if (data.data.status === "approved") {
+          setComments((prev) => [data.data, ...prev]);
+        }
         setContent("");
-        setSuccess("评论成功！");
-        setTimeout(() => setSuccess(""), 3000);
+        setSuccess(data.data.status === "pending" ? "评论已提交，审核通过后会显示。" : "评论成功！");
       } else {
         setError(data.error || "提交失败");
       }
@@ -96,13 +139,15 @@ export default function CommentSection({ slug }) {
             color: "var(--brand-primary)",
           }}
         >
-          {comments.length}
+          已加载 {comments.length} 条
         </span>
       </h3>
 
       {/* 评论表单 */}
       <form onSubmit={handleSubmit} className="mb-5 space-y-3">
+        <label className="sr-only" htmlFor={`comment-name-${slug}`}>昵称（选填）</label>
         <input
+          id={`comment-name-${slug}`}
           type="text"
           placeholder="昵称（选填）"
           value={nickname}
@@ -115,7 +160,9 @@ export default function CommentSection({ slug }) {
             color: "var(--text-primary)",
           }}
         />
+        <label className="sr-only" htmlFor={`comment-content-${slug}`}>评论内容</label>
         <textarea
+          id={`comment-content-${slug}`}
           placeholder="写下你的评论..."
           value={content}
           onChange={(e) => setContent(e.target.value)}
@@ -130,26 +177,26 @@ export default function CommentSection({ slug }) {
         />
 
         {error && (
-          <p className="text-xs" style={{ color: "var(--error)" }}>
+          <p role="alert" className="text-xs" style={{ color: "var(--error)" }}>
             {error}
           </p>
         )}
         {success && (
-          <p className="text-xs" style={{ color: "var(--success)" }}>
+          <p role="status" className="text-xs" style={{ color: "var(--success)" }}>
             {success}
           </p>
         )}
 
         <button
           type="submit"
-          disabled={submitting}
+          disabled={submitting || unavailable || loading}
           className="w-full py-2 text-sm font-medium rounded-lg transition-all disabled:opacity-50"
           style={{
             background: "var(--brand-primary)",
             color: "var(--text-inverse)",
           }}
         >
-          {submitting ? "提交中..." : "发表评论"}
+          {unavailable ? "评论暂不可用" : submitting ? "提交中..." : "发表评论"}
         </button>
       </form>
 
@@ -170,7 +217,7 @@ export default function CommentSection({ slug }) {
               </div>
             ))}
           </div>
-        ) : comments.length === 0 ? (
+        ) : comments.length === 0 && !readError ? (
           <p
             className="text-sm text-center py-4"
             style={{ color: "var(--text-tertiary)" }}
@@ -210,6 +257,14 @@ export default function CommentSection({ slug }) {
           ))
         )}
       </div>
+      {readError && <p role="alert" className="mt-3 text-xs" style={{ color: "var(--text-secondary)" }}>{readError}</p>}
+      {(nextCursor || readError) && (
+        <button type="button" disabled={loadingMore} onClick={loadMore}
+          className="mt-4 w-full py-2 text-sm rounded-lg disabled:opacity-50"
+          style={{ color: "var(--brand-primary)", border: "1px solid var(--border-primary)" }}>
+          {loadingMore ? "加载中..." : readError ? "重试加载" : "加载更多评论"}
+        </button>
+      )}
     </div>
   );
 }

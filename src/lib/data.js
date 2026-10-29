@@ -1,12 +1,11 @@
-import clientPromise from "./mongodb";
+import { getDatabase } from "./mongodb.js";
 
 /**
  * Get profile data from MongoDB
  */
 export async function getProfile() {
   try {
-    const client = await clientPromise;
-    const db = client.db("kamida-blog");
+    const db = await getDatabase();
     const profile = await db.collection("profiles").findOne({});
 
     if (!profile) return null;

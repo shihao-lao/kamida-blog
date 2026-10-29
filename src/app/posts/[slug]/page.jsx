@@ -9,7 +9,7 @@ import { getSavedSummary } from "@/lib/summary";
 import { getPostMetadata } from "@/lib/site";
 import summaries from "@/generated/summaries.json";
 
-export const dynamicParams = true;
+export const dynamicParams = false;
 export const revalidate = 60;
 
 export function generateStaticParams() {
@@ -121,7 +121,7 @@ export default async function PostPage({ params }) {
               </time>
             )}
             {post.category && (
-              <span
+              <Link href={`/?category=${encodeURIComponent(post.category)}`}
                 className="px-2 py-1 rounded-full text-xs font-semibold"
                 style={{
                   background: 'var(--brand-primary-light)',
@@ -129,7 +129,7 @@ export default async function PostPage({ params }) {
                 }}
               >
                 {post.category}
-              </span>
+              </Link>
             )}
             <ViewCounter slug={post.slug} type="article" />
           </div>
@@ -150,7 +150,7 @@ export default async function PostPage({ params }) {
 
           <aside className="lg:col-span-4 self-start lg:sticky lg:top-8 space-y-6">
             <AISummaryPanel post={post} />
-            <CommentSection slug={post.slug} />
+            <CommentSection key={post.slug} slug={post.slug} />
           </aside>
         </div>
 

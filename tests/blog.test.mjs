@@ -65,23 +65,9 @@ test("仅读取 Markdown 文件、隐藏草稿、阻止越界 slug 并按日期�
   assert.equal(repository.getPost("draft"), null);
   assert.equal(repository.getPost("../draft"), null);
   assert.equal(repository.getPost("draft", { includeDrafts: true }).draft, true);
-  const remotePosts = [
-    { slug: "older", title: "数据库旧副本", date: "2026-02-10", content: "旧正文" },
-    { slug: "draft", title: "数据库发布副本", date: "2026-02-10", content: "旧正文" },
-    { slug: "remote", title: "数据库独有文章", date: "2026-2-7", tag: "React，JavaScript,React", content: "远程正文" },
-    { slug: "remote-draft", title: "数据库草稿", date: "2026-02-11", draft: true, content: "草稿" },
-  ];
-  const merged = await repository.getPublishedPosts({ readPosts: async () => remotePosts });
-  assert.deepEqual(merged.map((post) => post.slug), ["newer", "remote", "older"]);
-  assert.equal(merged.find((post) => post.slug === "older").title, "older");
-  assert.deepEqual(merged.find((post) => post.slug === "remote").tags, ["React", "JavaScript"]);
-  assert.equal(merged.find((post) => post.slug === "remote").updated, "2026-02-07");
-  const mustNotReadDatabase = async () => { throw new Error("本地文章不应读取数据库"); };
-  assert.equal((await repository.getPostBySlug("older", { findPost: mustNotReadDatabase })).title, "older");
-  assert.equal(await repository.getPostBySlug("draft", { findPost: mustNotReadDatabase }), null);
-  assert.equal(await repository.getPostBySlug("../older", { findPost: mustNotReadDatabase }), null);
-  assert.equal((await repository.getPostBySlug("remote", { findPost: async () => remotePosts[2] })).content, "远程正文");
-  assert.equal(await repository.getPostBySlug("remote-draft", { findPost: async () => remotePosts[3] }), null);
+  assert.deepEqual(repository.getPublishedPosts().map((post) => post.slug), ["newer", "older"]);
+  assert.equal(repository.getPostBySlug("draft"), null);
+  assert.equal(repository.getPostBySlug("remote-only"), null);
 });
 
 test("未配置数据库时本地文章仍可通过合并后的接口访问", async () => {
@@ -92,7 +78,6 @@ test("未配置数据库时本地文章仍可通过合并后的接口访问", as
     const slug = getAllPosts()[0].slug;
     assert.deepEqual(await getPostBySlug(slug), getPost(slug));
     assert.equal(await getPostBySlug("missing-remote-post"), null);
-    assert.deepEqual(await getPublishedPosts({ readPosts: async () => { throw new Error("模拟数据库不可用"); } }), getAllPosts());
   } finally {
     if (previousUri !== undefined) process.env.MONGODB_URI = previousUri;
   }

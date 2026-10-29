@@ -4,6 +4,7 @@ import { getPublishedPosts } from "@/lib/posts";
 import Footer from "@/components/Footer";
 import MottoCarousel from "@/components/MottoCarousel";
 import ViewCounter from "@/components/ViewCounter";
+import PostBrowser from "@/components/PostBrowser";
 
 export const metadata = { alternates: { canonical: "/" } };
 export const revalidate = 60;
@@ -11,9 +12,6 @@ export const revalidate = 60;
 export default async function HomePage() {
   const posts = await getPublishedPosts();
   const safePosts = posts || [];
-  const categories = safePosts
-    .map((post) => post.category)
-    .filter((value, index, self) => self.indexOf(value) === index);
 
   return (
     <div className="min-h-screen" style={{ background: 'var(--bg-primary)' }}>
@@ -33,12 +31,12 @@ export default async function HomePage() {
       <div className="container px-4 md:px-6 pt-16">
         {/* 博主信息和标题 */}
         <div className="text-center md:text-left md:pl-40 mb-8 animate-fadeIn">
-          <h1
+          <h2
             className="text-3xl md:text-4xl font-bold mb-2"
             style={{ color: 'var(--text-primary)' }}
           >
             Blogger
-          </h1>
+          </h2>
           <div className="relative inline-block">
             <div
               className="absolute inset-0 rounded-full transform -rotate-2 scale-105"
@@ -138,87 +136,8 @@ export default async function HomePage() {
           </div>
 
           {/* 右侧主内容区 */}
-          <div className="lg:w-3/4 animate-rightIn">
-            {/* 按标签分组显示文章 */}
-            {categories.map((category) => {
-              const postsByCategory = safePosts.filter(
-                (post) => post.category === category
-              );
-
-              return (
-                <div key={category} className="mb-10">
-                  {/* 标签标题 */}
-                  <div className="flex items-center mb-4">
-                    <h2
-                      className="text-xl font-bold"
-                      style={{ color: 'var(--text-primary)' }}
-                    >
-                      {category}
-                    </h2>
-                    <div
-                      className="ml-3 h-0.5 flex-grow rounded"
-                      style={{ background: 'var(--border-primary)' }}
-                    ></div>
-                  </div>
-
-                  {/* 该标签下的文章列表 */}
-                  <div className="space-y-6">
-                    {postsByCategory.map((post) => (
-                      <Link
-                        href={`/posts/${post.slug}`}
-                        key={post.slug}
-                        className="block rounded-xl overflow-hidden transition-all duration-300 p-5 post-card"
-                        style={{
-                          background: 'var(--bg-secondary)',
-                          border: '1px solid var(--border-primary)',
-                        }}
-                      >
-                        <div>
-                          <h3
-                            className="text-2xl font-bold mb-3"
-                            style={{ color: 'var(--brand-primary)' }}
-                          >
-                            {post.title}
-                          </h3>
-                          <div
-                            className="flex items-center text-sm mb-4"
-                            style={{ color: 'var(--text-tertiary)' }}
-                          >
-                            <span>{post.date || "未知日期"}</span>
-                          </div>
-                          <div className="flex flex-wrap gap-2 mb-4">
-                            {post.tags.map((tag) => (
-                                <span
-                                  key={tag}
-                                  className="px-3 py-1 rounded-full text-sm tag"
-                                >
-                                  {tag}
-                                </span>
-                              ))}
-                          </div>
-                          <p
-                            className="line-clamp-2"
-                            style={{ color: 'var(--text-primary)' }}
-                          >
-                            {post.excerpt}
-                          </p>
-                        </div>
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-
-            {/* 空状态 */}
-            {safePosts.length === 0 && (
-              <div
-                className="text-center py-16"
-                style={{ color: 'var(--text-tertiary)' }}
-              >
-                暂无文章，敬请期待～
-              </div>
-            )}
+          <div className="lg:w-3/4 min-w-0 animate-rightIn">
+            <PostBrowser posts={safePosts} />
           </div>
         </div>
       </div>

@@ -1,114 +1,31 @@
-/**
- * Migration script: Import markdown posts and profile data to MongoDB
- *
- * Usage:
- *   node scripts/migrate.js          # Execute migration
- *   node scripts/migrate.js --dry-run # Preview mode (no writes)
- */
-
-import { MongoClient } from "mongodb";
+/** Initialize interaction indexes and copy legacy counters; never delete old posts. */
 import fs from "node:fs";
 import path from "node:path";
 import nextEnv from "@next/env";
-import { getAllPosts, getPost } from "../src/lib/posts.js";
-
-const DRY_RUN = process.argv.includes("--dry-run");
+import { getInteractionDatabase, closeDatabase } from "../src/lib/mongodb.js";
+import { migrateLegacyViews } from "../src/lib/legacy-views.js";
 
 nextEnv.loadEnvConfig(process.cwd());
-
-const uri = process.env.MONGODB_URI;
-if (!uri && !DRY_RUN) {
-  console.error("❌ Error: MONGODB_URI not found in .env.local");
-  process.exit(1);
-}
-
-const PERSON_DATA_PATH = path.join(process.cwd(), "public", "personData.json");
-
-async function migrate() {
-  const client = DRY_RUN ? null : new MongoClient(uri);
-
+const dryRun = process.argv.includes("--dry-run");
+if (dryRun) {
+  console.log("迁移计划：创建评论查询索引和限流 TTL 索引；将 posts.views 合并到 post_stats；仅在缺失时初始化个人资料。");
+  console.log("使用 $max 保留较大计数，可重复运行；原 posts、评论和全站访问量不会删除。建议在切换新版本前执行。");
+  console.log("预览模式：未连接或修改数据库。");
+} else {
   try {
-    if (client) await client.connect();
-    const db = client?.db("kamida-blog");
-
-    // ─── Migrate Posts ───────────────────────────────────────
-    console.log("📝 Migrating posts...");
-    const metadata = getAllPosts({ includeDrafts: true });
-    const posts = [];
-
-    for (const { slug } of metadata) {
-      const post = {
-        ...getPost(slug, { includeDrafts: true }),
-        updatedAt: new Date(),
-      };
-
-      posts.push(post);
-      console.log(`  📄 ${slug} (${post.title})`);
+    const db = await getInteractionDatabase();
+    const count = await migrateLegacyViews(db);
+    const person = JSON.parse(fs.readFileSync(path.join(process.cwd(), "public/personData.json"), "utf8")).data;
+    if (!await db.collection("profiles").findOne({})) {
+      await db.collection("profiles").updateOne({ name: person.name || "kamida" }, {
+        $setOnInsert: { ...person, name: person.name || "kamida", createdAt: new Date(), updatedAt: new Date() },
+      }, { upsert: true });
     }
-
-    console.log(`\n  Total: ${posts.length} posts`);
-
-    if (!DRY_RUN) {
-      const postsCollection = db.collection("posts");
-      for (const post of posts) {
-        await postsCollection.updateOne(
-          { slug: post.slug },
-          { $set: post, $setOnInsert: { createdAt: new Date() } },
-          { upsert: true }
-        );
-      }
-      console.log(`  ✅ Inserted/updated ${posts.length} posts`);
-    } else {
-      console.log("  ⏭️  Dry run — no writes");
-    }
-
-    // ─── Migrate Profile ─────────────────────────────────────
-    console.log("\n👤 Migrating profile...");
-    const personData = JSON.parse(fs.readFileSync(PERSON_DATA_PATH, "utf8"));
-    const profile = {
-      name: personData.data.name || "kamida",
-      realName: personData.data.realName || "",
-      age: personData.data.age || 0,
-      avatar: personData.data.avatar || "/img/avatar.jpg",
-      bio: personData.data.bio || "",
-      motto: "热爱技术的前端开发者，喜欢分享学习心得和技术见解。",
-      interests: personData.data.interests || [],
-      contact: personData.data.contact || {},
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
-
-    console.log(`  📋 Name: ${profile.name}`);
-    console.log(`  📋 Bio: ${profile.bio}`);
-
-    if (!DRY_RUN) {
-      const profilesCollection = db.collection("profiles");
-      await profilesCollection.updateOne(
-        { name: profile.name },
-        { $set: profile },
-        { upsert: true }
-      );
-      console.log("  ✅ Inserted/updated profile");
-    } else {
-      console.log("  ⏭️  Dry run — no writes");
-    }
-
-    // ─── Summary ─────────────────────────────────────────────
-    console.log("\n" + "=".repeat(40));
-    if (DRY_RUN) {
-      console.log("🔍 Dry run complete. No data was written.");
-      console.log("   Run without --dry-run to execute migration.");
-    } else {
-      console.log("🎉 Migration complete!");
-      console.log(`   Posts: ${posts.length}`);
-      console.log("   Profile: 1");
-    }
+    console.log("互动索引已初始化，已处理旧阅读量：" + count + " 篇。");
   } catch (error) {
-    console.error("❌ Migration failed:", error.message);
+    console.error("迁移失败：" + error.message);
     process.exitCode = 1;
   } finally {
-    await client?.close();
+    await closeDatabase();
   }
 }
-
-migrate();

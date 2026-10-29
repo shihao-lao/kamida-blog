@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getPublishedPosts, getPostBySlug } from "@/lib/posts";
+import { filterPosts } from "@/lib/post-filters";
 
 export async function GET(request) {
   try {
@@ -18,7 +19,12 @@ export async function GET(request) {
     }
 
     const posts = await getPublishedPosts();
-    return NextResponse.json({ success: true, data: posts });
+    const data = filterPosts(posts, {
+      q: searchParams.get("q") ?? "",
+      category: searchParams.get("category") ?? "",
+      tag: searchParams.get("tag") ?? "",
+    });
+    return NextResponse.json({ success: true, data });
   } catch (error) {
     console.error("API Error /api/posts:", error);
     return NextResponse.json(

@@ -8,7 +8,11 @@
     "start": "next start",
     "lint": "eslint",
     "summaries": "node scripts/generate-summaries.mjs",
-    "test": "node --conditions=react-server --test tests/*.test.mjs"
+    "test": "node --conditions=react-server --test tests/*.test.mjs",
+    "post:new": "node scripts/new-post.mjs",
+    "comments:review": "node scripts/review-comments.mjs",
+    "db:migrate": "node scripts/migrate.js",
+    "posts:export": "node scripts/export-posts.mjs"
   },
   "dependencies": {
     "@next/env": "16.4.0",
