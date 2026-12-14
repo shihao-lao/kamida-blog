@@ -1,0 +1,26 @@
+@font-face {
+  font-family: "Space Grotesk";
+  src: url("/fonts/space-grotesk-latin.woff") format("woff");
+  font-weight: 300 700;
+  font-display: swap;
+}
+
+/* Static homepage titles only. Keep dynamic Chinese article text in one face. */
+@font-face {
+  font-family: "Noto SC Display";
+  src: url("/fonts/noto-sans-sc-display.woff") format("woff");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  --type-latin: "Space Grotesk", "Segoe UI", Arial;
+  --type-cn: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --type-display: "Space Grotesk", "Noto SC Display", var(--type-cn);
+}
+.site-brand, .home :is(h1, .projects h2, .lab h3, #article-browser-title) {
+  font-family: var(--type-display);
+}
+.tech-name, #articles article h3, .reading-panel h2, main header h1 {
+  font-family: var(--type-latin), var(--type-cn);
+}

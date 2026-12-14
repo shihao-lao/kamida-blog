@@ -1,6 +1,7 @@
 import { Marked } from "marked";
 import hljs from "highlight.js";
 import sanitizeHtml from "sanitize-html";
+import { createHeadingId, getInlineText } from "./post-headings.js";
 
 function escapeHtml(text) {
   return String(text).replace(/[&<>"']/g, (character) => ({
@@ -8,33 +9,14 @@ function escapeHtml(text) {
   })[character]);
 }
 
-function getInlineText(tokens) {
-  return tokens.map((token) => {
-    if (token.tokens) return getInlineText(token.tokens);
-    if (token.type === "html") return "";
-    if (token.type === "br") return " ";
-    return token.text || "";
-  }).join("");
-}
-
 export function renderMarkdown(content) {
-  const headingCounts = new Map();
-  const headingIds = new Set();
+  const nextId = createHeadingId();
   const markdown = new Marked({
     gfm: true, breaks: true,
     renderer: {
       heading({ tokens, depth }) {
         const html = this.parser.parseInline(tokens);
-        const base = getInlineText(tokens).toLowerCase().replace(/\s+/g, "-")
-          .replace(/[^\w\u4e00-\u9fa5-]/g, "") || "section";
-        let count = (headingCounts.get(base) || 0) + 1;
-        let id = count === 1 ? base : `${base}-${count}`;
-        while (headingIds.has(id)) {
-          count += 1;
-          id = `${base}-${count}`;
-        }
-        headingCounts.set(base, count);
-        headingIds.add(id);
+        const id = nextId(getInlineText(tokens));
         const content = /<a(?:\s|>)/i.test(html)
           ? `${html}<a href="#${id}" title="定位此节" aria-label="定位此节" class="ml-2 no-underline hover:underline">#</a>`
           : `<a href="#${id}" class="no-underline hover:underline">${html}</a>`;

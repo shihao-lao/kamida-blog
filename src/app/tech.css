@@ -9,21 +9,39 @@
 .hero-layout { display: grid; grid-template-columns: 50% 50%; align-items: center; }
 .hero-copy { padding-block: 62px; }
 .hero-copy h1 {
-  font-size: clamp(38px, 4.65vw, 69px);
-  line-height: 1.19;
-  letter-spacing: -.035em;
+  font-size: min(4.7vw, 4.3rem);
+  line-height: 1.24;
+  letter-spacing: -.025em;
   font-weight: 800;
   color: var(--text-primary);
 }
-.hero-copy h1 span { display: block; }
+.hero-intro {
+  display: flex;
+  align-items: center;
+  gap: .35em;
+  font-size: .7em;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  margin-bottom: .5em;
+}
+.kamida-signature {
+  width: 7.5em;
+  overflow: visible;
+  color: var(--brand-primary);
+}
+.signature-arc { fill: none; stroke: url(#kamida-light); stroke-width: 3; }
+.signature-trail, .signature-flash { fill: none; stroke: var(--aqua); opacity: 0; }
+.signature-trail { stroke-width: 5; stroke-linecap: round; stroke-dasharray: .19 1; }
+.signature-flash { stroke-width: 1.8; }
+.hero-focus { display: block; text-wrap: balance; }
 .hero-copy h1 em {
   font-style: normal;
   color: var(--brand-primary);
-  background: linear-gradient(110deg, var(--mesh) 20%, var(--aqua) 85%);
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+  font-weight: 700;
+  letter-spacing: -.04em;
+  white-space: nowrap;
 }
-.hero-copy p { max-width: 32em; color: var(--text-secondary); font-size: clamp(16px,1.32vw,19px); line-height: 1.95; margin: 26px 6% 40px 0; }
+.hero-copy p { max-width: 32em; color: var(--text-secondary); font-size: clamp(16px,1.32vw,19px); line-height: 1.88; margin: 26px 6% 40px 0; text-wrap: pretty; }
 .hero-actions { gap: 18px; }
 .hero-actions a {
   position: relative;
@@ -74,9 +92,15 @@
   border-radius: 14px;
   box-shadow: 0 6px 18px #215bdd14, inset 0 -3px 5px #357bff0c;
 }
-.tech-stage:not([data-ready]) { display: flex; flex-wrap: wrap; align-content: center; justify-content: center; gap: 6px; height: auto; min-height: 38vw; }
+.tech-stage:not([data-ready]) { display: flex; flex-wrap: wrap; align-content: safe center; justify-content: center; gap: 6px; overflow: auto; }
 .tech-stage:not([data-ready]) canvas { visibility: hidden; }
-.tech-tag { padding: 8px 13px; transition: opacity .24s, border-color .2s; }
+/* Keep the static tag list usable if the canvas or client bundle fails. */
+@media (scripting: enabled) {
+  @keyframes wait-for-scene { from { visibility: hidden; } to { visibility: visible; } }
+  .tech-stage:not([data-ready]) .tech-tag { animation: wait-for-scene 1.2s steps(1, end); }
+}
+.tech-tag { padding: 8px 13px; transition: opacity .2s, border-color .2s; }
+.tech-stage[data-opening] .tech-tag { transition: none; }
 .tech-stage[data-ready] .tech-tag { position: absolute; top: 0; left: 0; will-change: transform; }
 .tech-tag:is(:hover,:focus-visible,[aria-pressed="true"]) {
   border-color: var(--mesh);
@@ -91,7 +115,7 @@
 .tech-name [data-logo=N] { border-radius: 50%; font-size: 14px; }
 .tech-name [data-logo=V] { color: var(--tech); background: none; font-size: 22px; font-weight: 900; }
 .tech-name [data-logo=JS] { color: #141522; background: #ffdc2e; }
-.stage-tools { justify-content: center; gap: 20px; margin-top: 8px; }
+.stage-tools { justify-content: center; gap: 14px; margin-top: 8px; }
 .stage-tools span { gap: 5px; font-size: 13px; color: var(--text-secondary); }
 .stage-tools div { padding: 4px; border-radius: 12px; }
 .stage-tools button { height: 32px; padding: 0 10px; gap: 5px; font-size: 13px; border-radius: 8px; color: var(--text-secondary); }
@@ -103,7 +127,8 @@
 .tech-tape { display: flex; overflow: hidden; background: var(--bg-secondary); border-block: 1px solid var(--border-primary); }
 .tech-tape > div { display: flex; flex-shrink: 0; animation: tape 40s linear infinite; padding-block: 18px; }
 .tech-tape .tech-name { margin-inline: 32px; color: var(--text-secondary); font-size: 15px; }
-.tech-tape:hover > div, [data-paused=true] .tech-tape > div { animation-play-state: paused; }
+.tech-tape:hover > div, [data-paused=true] .tech-tape > div,
+.tech-hero:has(.tech-stage[data-ready]:not([data-visible])) .tech-tape > div { animation-play-state: paused; }
 @keyframes tape { to { transform: translateX(-100%); } }
 
 .projects { scroll-margin-top: var(--nav-height); padding-block: 65px 36px; }
@@ -137,12 +162,21 @@
 .rag-steps button[aria-pressed=true] { color: var(--brand-primary); }
 @media (prefers-reduced-motion: no-preference) {
   @keyframes arrive { from { transform: translateY(16px); opacity: .15; filter: blur(4px); } }
-  .hero-copy h1 span, .hero-copy p, .hero-actions, .tech-note { animation: arrive .65s cubic-bezier(.19,1,.22,1) backwards; }
-  .hero-copy h1 span + span { animation-delay: .09s; }
-  .hero-copy p { animation-delay: .18s; }
-  .hero-actions { animation-delay: .26s; }
+  @keyframes trace-name {
+    from { clip-path: inset(-20% 100% -20% -3%); opacity: 1; }
+    64% { clip-path: inset(-20% -4% -20% -3%); opacity: 1; }
+    to { opacity: 0; clip-path: inset(-20% -4% -20% -3%); }
+  }
+  @keyframes send-signal {
+    from { stroke-dashoffset: .2; opacity: 0; }
+    15%, 75% { opacity: 1; }
+    to { stroke-dashoffset: -1; opacity: 0; }
+  }
+  .hero-layout:has([data-opening]) .signature-flash { animation: trace-name .8s ease-out both; }
+  .hero-layout:has([data-opening]) .signature-trail { animation: send-signal .9s .12s ease-out both; }
+  .tech-note { animation: arrive .35s cubic-bezier(.19,1,.22,1) backwards; }
   @supports (animation-timeline: view()) {
-    .lab, .post-grid article {
+    .lab {
       animation: arrive linear both;
       animation-timeline: view();
       animation-range: entry 0% entry 28%;
@@ -166,14 +200,15 @@
 @media (max-width: 740px) {
   .hero-layout { display: block; }
   .hero-copy { text-align: center; padding-block: 42px 0; }
-  .hero-copy h1 { font-size: clamp(30px, 8vw, 46px); }
-  .hero-copy p { margin: 17px auto 24px; font-size: 14px; line-height: 1.8; max-width: 30em; }
+  .hero-copy h1 { font-size: min(9.1vw, 3.25rem); }
+  .hero-intro { justify-content: center; }
+  .hero-copy p { margin: 17px auto 24px; font-size: 16px; line-height: 1.75; max-width: 30em; text-wrap: balance; }
   .hero-actions { justify-content: center; }
   .hero-actions a { height: 42px; font-size: 14px; }
   .tech-view { padding: 12px 0 20px; }
   .tech-stage { height: min(84vw, 480px); }
   .stage-tools { margin-top: 0; }
-  .stage-tools button { padding-inline: 10px; }
+  .stage-tools button { padding-inline: 8px; min-height: 36px; }
   .tech-note { bottom: 104px; }
   .tech-tape > div { padding-block: 13px; }
   .tech-tape .tech-name { margin-inline: 19px; font-size: 14px; }
@@ -181,7 +216,7 @@
   .projects h2 { font-size: 26px; margin-bottom: 25px; }
 }
 @media (max-width: 370px) {
-  .stage-tools button { padding-inline: 7px; }
+  .stage-tools button { padding-inline: 5px; gap: 3px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .tech-tape > div { animation: none; }

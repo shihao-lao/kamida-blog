@@ -31,6 +31,54 @@ function labels() {
 }
 
 const code = ["0", "1", "{", "}", "#", "<", ">", "+", "λ", "/", "*", "=", "[", "]"];
+const introDuration = 1750;
+const clamp = n => Math.min(1, Math.max(0, n));
+
+// Pack the mesh into three beveled strokes of the K, with a little depth.
+function monogram(i) {
+  const t = (i * .61803399) % 1;
+  const w = ((i * .41421356) % 1 - .5) * .32;
+  const branch = i % 7;
+  const sign = branch < 5 ? -1 : 1;
+  const y = branch < 3 ? (t - .5) * 1.42 : sign * (.71 * t + w * .88);
+  const x = branch < 3 ? -.5 + w : -.48 + t * 1.14 - w * .62;
+  return [x - y * .12, y, .08 * Math.sin(i * 73)];
+}
+
+function drawOrbit(ctx, width, height, radius, phase, color, intensity) {
+  if (intensity <= 0) return;
+  const rx = radius * 1.23;
+  const ry = radius * .36;
+  ctx.save();
+  ctx.translate(width / 2, height / 2);
+  ctx.rotate(-.41);
+  ctx.globalAlpha = .39 * intensity;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, rx, ry, 0, 0, tau);
+  ctx.stroke();
+  ctx.fillStyle = color;
+  for (let i = 1; i <= 42; i++) {
+    const t = i / 42, a = phase - (1 - t) * .79;
+    ctx.globalAlpha = t * t * intensity;
+    ctx.beginPath();
+    ctx.arc(rx * Math.cos(a), ry * Math.sin(a), .45 + t * 1.15, 0, tau);
+    ctx.fill();
+  }
+  const x = rx * Math.cos(phase), y = ry * Math.sin(phase);
+  ctx.shadowBlur = 10;
+  ctx.shadowColor = color;
+  ctx.beginPath();
+  ctx.arc(x, y, 4, 0, tau);
+  ctx.fill();
+  ctx.fillStyle = "white";
+  ctx.beginPath();
+  ctx.arc(x, y, 2, 0, tau);
+  ctx.fill();
+  ctx.restore();
+}
+
 function mesh() {
   const vertices = [];
   const edges = [];
@@ -43,7 +91,7 @@ function mesh() {
       const strand = col < columns / 2 ? 0 : 1;
       const spread = u * 4 - 1 - 2 * strand;
       const forms = [globe(u, v), helix(strand, v, spread), ring(u, v)];
-      vertices.push({ forms, symbol: i % 5 === 0 ? code[i % code.length] : "" });
+      vertices.push({ forms, origin: monogram(i), symbol: i % 5 === 0 ? code[i % code.length] : "" });
       edges.push([i, col === columns - 1 ? i - col : i + 1]);
       if (row) {
         edges.push([i, i - columns]);
@@ -67,6 +115,14 @@ export function createScene(stage) {
   let yaw = -0.06, pitch = 0.06, speed = 0, tilt = 0;
   let drag, cursor, hovered, dragged = false;
   let mode = 0, paused = false, visible = false, frame, last;
+  let introduction = !motion.matches && (!location.hash || location.hash === "#top") ? 0 : 1;
+  let satellite = -1;
+  let start;
+
+  function finishOpening() {
+    introduction = 1;
+    delete stage.dataset.opening;
+  }
 
   function resize() {
     width = stage.clientWidth;
@@ -89,19 +145,35 @@ export function createScene(stage) {
     const cx = Math.cos(pitch + weights[2] * 0.65), sx = Math.sin(pitch + weights[2] * 0.65);
     const roll = -0.11 - weights[2] * 0.21;
     const cr = Math.cos(roll), sr = Math.sin(roll);
-    function project(positions, repel) {
+    const unfolding = introduction < 1;
+    const reveal = clamp((introduction - .44) * 2.2);
+    function project(positions, vertex) {
       let a = 0, b = 0, c = 0;
       for (let i = 0; i < 3; i++) {
         a += positions[i][0] * weights[i];
         b += positions[i][1] * weights[i];
         c += positions[i][2] * weights[i];
       }
+      if (unfolding && vertex) {
+        // Release the strokes from left to right, rotating each point into
+        // its actual 3D location. The last frame matches the draggable scene.
+        const [u, v, w] = vertex.origin;
+        const t = clamp((introduction - .13 - (u + .8) * .11) / .66);
+        const mix = t * t * (3 - 2 * t);
+        const wave = Math.sin(mix * Math.PI);
+        const spin = wave * (1.45 + v);
+        const dx = u + (a - u) * mix;
+        const dz = w + (c - w) * mix + wave * .34;
+        a = dx * Math.cos(spin) + dz * Math.sin(spin);
+        c = dz * Math.cos(spin) - dx * Math.sin(spin);
+        b = v + (b - v) * mix + wave * w * 2;
+      }
       const x = a * cy + c * sy, z = c * cy - a * sy;
       const y = b * cx - z * sx, depth = b * sx + z * cx;
       const perspective = radius / (1 - depth * 0.15);
       let px = width / 2 + (x * cr - y * sr) * perspective;
       let py = height / 2 + (y * cr + x * sr) * perspective;
-      if (repel && cursor && !drag && !motion.matches && !paused) {
+      if (vertex && cursor && !unfolding && !drag && !motion.matches && !paused) {
         const dx = px - cursor.x, dy = py - cursor.y;
         const push = Math.max(0, 1 - Math.hypot(dx, dy) / 94) ** 2 * 2.4;
         px += dx * push;
@@ -111,13 +183,14 @@ export function createScene(stage) {
     }
 
     ctx.clearRect(0, 0, width, height);
+    drawOrbit(ctx, width, height, radius, satellite + (1 - introduction) ** 2 * 6.1, cyan, weights[0]);
     ctx.font = `${Math.max(9, 13 * size)}px Consolas, monospace`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    const points = vertices.map(point => project(point.forms, true));
+    const points = vertices.map(point => project(point.forms, point));
     ctx.strokeStyle = ink;
     ctx.lineWidth = 0.75;
-    ctx.globalAlpha = 0.14;
+    ctx.globalAlpha = .14 * reveal;
     ctx.beginPath();
     for (const [a, b] of edges) {
       const p = points[a], q = points[b];
@@ -127,11 +200,11 @@ export function createScene(stage) {
     }
     ctx.stroke();
     points.forEach(({ x, y, depth }, i) => {
-      ctx.globalAlpha = 0.46 + depth * 0.33;
+      ctx.globalAlpha = clamp(.46 + depth * .33 + (1 - reveal) * .46);
       ctx.fillStyle = i % 3 ? ink : cyan;
-      if (vertices[i].symbol) ctx.fillText(vertices[i].symbol, x, y);
+      if (vertices[i].symbol && reveal > .3) ctx.fillText(vertices[i].symbol, x, y);
       else {
-        const r = (i % 7 ? 1.05 : 2.4) * (1 + depth * 0.34) * size;
+        const r = ((i % 7 ? 1.05 : 2.4) + (1 - reveal) * .85) * (1 + depth * 0.34) * size;
         ctx.beginPath();
         ctx.arc(x, y, r, 0, tau);
         ctx.fill();
@@ -143,14 +216,15 @@ export function createScene(stage) {
     const placed = [];
     projected.sort((a, b) => b.depth - a.depth);
     projected.forEach(({ x, y, depth, tag }, i) => {
-      const scale = (0.87 + 0.26 * depth) * Math.max(size, 0.69);
+      const arrival = clamp((reveal - (depth + 1) * .18) * 1.6);
+      const scale = (0.87 + 0.26 * depth) * Math.max(size, 0.69) * (.7 + .3 * arrival);
       const half = Number(tag.dataset.width) * scale / 2;
       x = Math.max(half + 3, Math.min(width - half - 3, x));
       y = Math.max(22, Math.min(height - 22, y));
       const overlap = placed.some(p => Math.abs(p.x - x) < p.half + half + 4 &&
         Math.abs(p.y - y) < (p.scale + scale) * 21);
       if (!overlap) placed.push({ x, y, half, scale });
-      const opacity = overlap ? 0 : Math.min(1, Math.max(0.21, 0.66 + depth * 0.68 + weights[2] * 0.28));
+      const opacity = overlap ? 0 : arrival * Math.min(1, Math.max(0.21, 0.66 + depth * 0.68 + weights[2] * 0.28));
       tag.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%,-50%) scale(${scale})`;
       tag.style.opacity = opacity;
       tag.style.zIndex = tags.length - i;
@@ -162,6 +236,11 @@ export function createScene(stage) {
     frame = 0;
     const dt = Math.min((now - last) / 1000 || 0, 0.05);
     last = now;
+    if (introduction < 1) {
+      start ??= now;
+      introduction = clamp((now - start) / introDuration);
+      if (introduction === 1 || motion.matches || paused) finishOpening();
+    }
     const running = !paused && !motion.matches && !hovered && !drag;
     let changing = false;
     weights.forEach((weight, i) => {
@@ -171,12 +250,13 @@ export function createScene(stage) {
         ? target : target + (weight - target) * Math.exp(-dt * 6);
     });
     if (running) {
+      satellite -= dt * .46;
       yaw += (0.13 + speed) * dt;
       speed *= Math.exp(-dt * 3);
       pitch += (tilt - pitch) * (1 - Math.exp(-dt * 2.8));
     }
     render();
-    if (running || changing) request();
+    if (running || changing || introduction < 1) request();
   }
 
   function request() {
@@ -184,6 +264,7 @@ export function createScene(stage) {
   }
   function down(event) {
     if (!event.isPrimary || event.button !== 0) return;
+    if (introduction < 1) { finishOpening(); request(); }
     dragged = false;
     drag = { x: event.clientX, y: event.clientY, id: event.pointerId };
     speed = 0;
@@ -217,7 +298,11 @@ export function createScene(stage) {
   const events = { pointerdown: down, pointermove: move, pointerleave: leave, pointerup: up, pointercancel: up, lostpointercapture: up };
   Object.entries(events).forEach(([name, fn]) => stage.addEventListener(name, fn));
   stage.addEventListener("click", preventDragClick, true);
-  const visibility = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; request(); });
+  const visibility = new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    stage.toggleAttribute("data-visible", visible);
+    request();
+  });
   const sizing = new ResizeObserver(resize);
   const theme = new MutationObserver(resize);
   theme.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
@@ -225,15 +310,36 @@ export function createScene(stage) {
   visibility.observe(stage);
   document.addEventListener("visibilitychange", request);
   motion.addEventListener("change", request);
-  resize();
   stage.dataset.ready = "true";
+  stage.toggleAttribute("data-opening", introduction < 1);
+  resize();
+  document.fonts.addEventListener("loadingdone", resize);
   return {
-    update(nextMode, stopped) { mode = nextMode; paused = stopped; request(); },
+    update(nextMode, stopped) {
+      if (nextMode !== mode || stopped) finishOpening();
+      mode = nextMode;
+      paused = stopped;
+      request();
+    },
+    replay() {
+      if (motion.matches) return;
+      mode = 0;
+      weights.splice(0, 3, 1, 0, 0);
+      start = undefined;
+      yaw = -.06;
+      pitch = .06;
+      satellite = -1;
+      speed = tilt = introduction = 0;
+      hovered = cursor = null;
+      stage.dataset.opening = "";
+      request();
+    },
     destroy() {
       cancelAnimationFrame(frame);
       visibility.disconnect();
       sizing.disconnect();
       theme.disconnect();
+      document.fonts.removeEventListener("loadingdone", resize);
       document.removeEventListener("visibilitychange", request);
       motion.removeEventListener("change", request);
       stage.removeEventListener("click", preventDragClick, true);

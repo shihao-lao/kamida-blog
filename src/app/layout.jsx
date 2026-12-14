@@ -1,4 +1,5 @@
 import "./globals.css";
+import "../styles/typography.css";
 import Footer from "@/components/Footer";
 import Header from "@/components/Header";
 import { ThemeProvider } from "@/context/ThemeContext";

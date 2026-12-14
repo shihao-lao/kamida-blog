@@ -28,5 +28,6 @@ export function postFilterHref(filters) {
   for (const key of ["category", "tag", "q"]) {
     if (filters[key]) params.set(key, filters[key]);
   }
+  if (filters.view === "index") params.set("view", "index");
   return params.size ? `/?${params}` : "/";
 }

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseDocument } from "yaml";
 import { Lexer } from "marked";
+import { getPostOutline } from "./post-headings.js";
 
 const postsDirectory = path.join(process.cwd(), "src/posts");
 
@@ -73,11 +74,13 @@ export function getPost(slug, { includeDrafts = false } = {}) {
   return post.draft && !includeDrafts ? null : post;
 }
 
-export function getAllPosts({ includeDrafts = false } = {}) {
+export function getAllPosts({ includeDrafts = false, includeOutline = false } = {}) {
   return fs.readdirSync(postsDirectory, { withFileTypes: true })
     .filter((file) => file.isFile() && file.name.endsWith(".md"))
     .map((file) => getPost(file.name.slice(0, -3), { includeDrafts }))
-    .filter(Boolean).map(({ content: _content, ...post }) => post)
+    .filter(Boolean).map(({ content, ...post }) => includeOutline
+      ? { ...post, sections: getPostOutline(content) }
+      : post)
     .sort((a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug));
 }
 

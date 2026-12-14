@@ -5,9 +5,25 @@ import path from "node:path";
 import { test } from "node:test";
 import { getAllPosts, getPost, getPostBySlug, getPublishedPosts, normalizeDate, normalizeTags, parsePost } from "../src/lib/posts.js";
 import { renderMarkdown } from "../src/lib/markdown.js";
+import { getPostOutline } from "../src/lib/post-headings.js";
 import { getSavedSummary, getSummaryHash, parseSummary, getSummaryMessages } from "../src/lib/summary.js";
 import { getPostMetadata } from "../src/lib/site.js";
 import http from "../src/utils/http.js";
+
+test("星图章节与正文锚点一致，跳过代码块并处理跨层级重名", () => {
+  const source = "# Demo\n\n## **Demo**\n\n```md\n## 忽略\n```\n\n## [React](https://react.dev) 与 `JS`";
+  assert.deepEqual(getPostOutline(source), [
+    { id: "demo-2", title: "Demo" },
+    { id: "react-与-js", title: "React 与 JS" },
+  ]);
+  const posts = getPublishedPosts({ includeOutline: true });
+  for (const post of posts) {
+    assert.equal("content" in post, false);
+    const html = renderMarkdown(getPost(post.slug).content);
+    const ids = [...html.matchAll(/<h2 id="([^"]+)"/g)].map(match => match[1]);
+    assert.deepEqual(post.sections.map(section => section.id), ids);
+  }
+});
 
 test("日期补零并拒绝不存在的日期", () => {
   assert.equal(normalizeDate("2026-2-8"), "2026-02-08");
