@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { motion, AnimatePresence } from "framer-motion";
 
 const MOTTOS = [
   "代码改变世界，你改变代码。",
@@ -24,46 +23,19 @@ export default function MottoCarousel() {
   }, []);
 
   useEffect(() => {
-    const timer = setInterval(next, INTERVAL);
-    return () => clearInterval(timer);
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let timer;
+    const update = () => {
+      clearInterval(timer);
+      if (!motion.matches) timer = setInterval(next, INTERVAL);
+    };
+    update();
+    motion.addEventListener("change", update);
+    return () => {
+      clearInterval(timer);
+      motion.removeEventListener("change", update);
+    };
   }, [next]);
 
-  return (
-    <div className="mb-8">
-      <div
-        className="text-xs tracking-widest uppercase mb-3 font-medium"
-        style={{ color: "var(--text-tertiary)" }}
-      >
-        Motto
-      </div>
-      <div
-        className="px-4 py-3 rounded-lg cursor-pointer select-none overflow-hidden"
-        style={{
-          background: "var(--bg-primary)",
-          boxShadow: "var(--shadow-sm)",
-        }}
-        onClick={next}
-        title="点击切换"
-      >
-        <AnimatePresence mode="wait">
-          <motion.p
-            key={index}
-            initial={{ opacity: 0, x: 12 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: -12 }}
-            transition={{ duration: 0.3, ease: "easeOut" }}
-            className="text-xs leading-relaxed whitespace-nowrap overflow-hidden text-ellipsis"
-            style={{
-              color: "var(--text-secondary)",
-              fontStyle: "italic",
-              fontFamily: "'Georgia', 'Noto Serif SC', serif",
-              letterSpacing: "0.05em",
-            }}
-          >
-            「{MOTTOS[index]}」
-          </motion.p>
-        </AnimatePresence>
-      </div>
-    </div>
-  );
+  return <button type="button" onClick={next} title="点击切换座右铭">「{MOTTOS[index]}」</button>;
 }

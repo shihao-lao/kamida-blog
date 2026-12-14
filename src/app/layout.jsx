@@ -1,4 +1,5 @@
 import "./globals.css";
+import Footer from "@/components/Footer";
 import Header from "@/components/Header";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { siteUrl, siteName, siteDescription } from "@/lib/site";
@@ -27,12 +28,13 @@ const themeInitScript = `
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="zh-CN" suppressHydrationWarning={true}>
-      <body>
+    <html lang="zh-CN" data-scroll-behavior="smooth" suppressHydrationWarning={true}>
+      <body id="top">
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <ThemeProvider>
           <Header />
           <main>{children}</main>
+          <Footer />
         </ThemeProvider>
       </body>
     </html>

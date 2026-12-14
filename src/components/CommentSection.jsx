@@ -1,5 +1,7 @@
 "use client";
 
+import { MessageCircle } from "lucide-react";
+
 import { useState, useEffect } from "react";
 
 async function fetchPage(slug, cursor, signal) {
@@ -126,12 +128,12 @@ export default function CommentSection({ slug }) {
   };
 
   return (
-    <div className="ai-glass-card p-5">
+    <div className="reading-panel p-5 sm:p-6">
       <h3
         className="text-base font-bold mb-4 flex items-center gap-2"
         style={{ color: "var(--text-primary)" }}
       >
-        <span>💬</span> 欢迎留言
+        <MessageCircle size={19} /> 欢迎留言
         <span
           className="text-xs font-normal px-2 py-0.5 rounded-full"
           style={{
@@ -153,12 +155,7 @@ export default function CommentSection({ slug }) {
           value={nickname}
           onChange={(e) => setNickname(e.target.value)}
           maxLength={20}
-          className="w-full px-3 py-2 text-sm rounded-lg outline-none transition-colors"
-          style={{
-            background: "var(--bg-primary)",
-            border: "1px solid var(--border-primary)",
-            color: "var(--text-primary)",
-          }}
+          className="input"
         />
         <label className="sr-only" htmlFor={`comment-content-${slug}`}>评论内容</label>
         <textarea
@@ -168,12 +165,7 @@ export default function CommentSection({ slug }) {
           onChange={(e) => setContent(e.target.value)}
           maxLength={1000}
           rows={3}
-          className="w-full px-3 py-2 text-sm rounded-lg outline-none resize-none transition-colors"
-          style={{
-            background: "var(--bg-primary)",
-            border: "1px solid var(--border-primary)",
-            color: "var(--text-primary)",
-          }}
+          className="input resize-none"
         />
 
         {error && (
@@ -190,11 +182,7 @@ export default function CommentSection({ slug }) {
         <button
           type="submit"
           disabled={submitting || unavailable || loading}
-          className="w-full py-2 text-sm font-medium rounded-lg transition-all disabled:opacity-50"
-          style={{
-            background: "var(--brand-primary)",
-            color: "var(--text-inverse)",
-          }}
+          className="w-full py-2.5 text-sm font-medium rounded-xl"
         >
           {unavailable ? "评论暂不可用" : submitting ? "提交中..." : "发表评论"}
         </button>

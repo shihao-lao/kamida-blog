@@ -1,5 +1,6 @@
 "use client";
 
+import { Eye } from "lucide-react";
 import { useEffect, useState } from "react";
 
 /**
@@ -34,7 +35,7 @@ export default function ViewCounter({ slug = "global", type = "page" }) {
       className="flex items-center text-sm"
       style={{ color: "var(--text-tertiary)" }}
     >
-      <span className="mr-1">👁</span> {views.toLocaleString()} 次
+      <Eye className="mr-1" size={16} /> {views.toLocaleString()} 次
       {type === "article" ? "阅读" : "访问"}
     </span>
   );

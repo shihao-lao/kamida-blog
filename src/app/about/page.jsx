@@ -1,3 +1,4 @@
+import { ArrowLeft } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { getProfile } from "@/lib/data";
@@ -17,35 +18,32 @@ export default async function About() {
   const github = profile?.contact?.social?.github || "https://github.com/shihao-lao";
 
   return (
-    <main
-      className="min-h-screen py-16 px-6 font-sans"
-      style={{ background: 'var(--bg-primary)' }}
-    >
-      <div className="max-w-4xl mx-auto space-y-12">
+    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+      <div className="space-y-8">
         {/* 返回首页链接 */}
-        <div className="text-left mb-2 animate-leftIn">
+        <div className="text-left">
           <Link
             href="/"
             className="inline-flex items-center font-medium transition-colors page-link"
           >
-            <span className="mr-1">←</span> 返回首页
+            <ArrowLeft size={17} className="mr-2" /> 返回首页
           </Link>
         </div>
 
         {/* 顶部标题 */}
         <h1
-          className="text-4xl font-bold mt-12 mb-20 animate-leftIn"
+          className="text-3xl md:text-4xl font-bold tracking-tight"
           style={{ color: 'var(--text-primary)' }}
         >
           关于我
         </h1>
 
         {/* 核心个人卡片区域 */}
-        <div className="flex flex-col md:flex-row gap-10 items-start animate-fadeInUp">
+        <div className="reading-panel p-5 md:p-9 grid md:grid-cols-3 gap-8 items-start">
           {/* 左侧头像 */}
-          <div className="w-full md:w-1/3 flex-shrink-0">
+          <div className="w-36 mx-auto md:w-full">
             <div
-              className="relative aspect-square w-full overflow-hidden rounded-xl shadow-lg hover:shadow-xl transition-shadow duration-300"
+              className="relative aspect-square w-full overflow-hidden rounded-xl"
               style={{ background: 'var(--bg-secondary)' }}
             >
               <Image
@@ -53,13 +51,14 @@ export default async function About() {
                 alt="Profile Avatar"
                 fill
                 className="object-cover"
-                priority
+                sizes="(max-width: 767px) 144px, 300px"
+                preload
               />
             </div>
           </div>
 
           {/* 右侧文字内容 */}
-          <div className="w-full md:w-2/3 space-y-8">
+          <div className="md:col-span-2 space-y-6">
             {/* 个人简介 */}
             <section>
               <h2
@@ -123,18 +122,11 @@ export default async function About() {
           </div>
         </div>
 
-        {/* 分割线 */}
-        <hr
-          className="animate-fadeInUp"
-          style={{ borderColor: 'var(--border-primary)' }}
-        />
-
-        {/* 底部博客介绍 */}
-        <div className="space-y-10">
+        <div className="reading-panel p-5 md:p-9 space-y-10">
           {/* 关于博客 */}
-          <section className="animate-fadeIn">
+          <section>
             <h2
-              className="text-3xl font-bold mb-5"
+              className="text-2xl font-bold mb-5"
               style={{ color: 'var(--text-primary)' }}
             >
               关于这个博客
@@ -175,9 +167,9 @@ export default async function About() {
           </section>
 
           {/* 这里写什么 */}
-          <section className="animate-fadeIn">
+          <section>
             <h2
-              className="text-3xl font-bold mb-4"
+              className="text-2xl font-bold mb-4"
               style={{ color: 'var(--text-primary)' }}
             >
               这里会写什么
@@ -228,18 +220,18 @@ export default async function About() {
           </section>
 
           {/* 技术细节 */}
-          <section className="animate-fadeIn">
+          <section>
             <h2
-              className="text-3xl font-bold mb-4"
+              className="text-2xl font-bold mb-4"
               style={{ color: 'var(--text-primary)' }}
             >
               一些技术细节
             </h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className="space-y-4">
               <div
-                className="p-5 rounded-lg shadow-sm"
+                className="p-5 rounded-lg"
                 style={{
-                  background: 'var(--bg-secondary)',
+                  background: 'var(--bg-tertiary)',
                   border: '1px solid var(--border-primary)',
                 }}
               >
@@ -263,6 +255,6 @@ export default async function About() {
           </section>
         </div>
       </div>
-    </main>
+    </div>
   );
 }

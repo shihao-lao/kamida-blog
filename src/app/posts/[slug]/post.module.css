@@ -1,0 +1,108 @@
+.page {
+  position: relative;
+  isolation: isolate;
+}
+
+/* The art sits behind the page, not inside the reading panels. */
+.backdrop {
+  position: sticky;
+  top: var(--nav-height);
+  height: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.frame {
+  max-width: 1680px;
+  margin-inline: auto;
+  /* A narrower illustration may start inside the title column. */
+  --fade-start: max(25%, 100% - var(--art-width));
+  --fade-in: transparent var(--fade-start), #00000014 max(43%, var(--fade-start) + 5%), #00000036 52%, black 68%;
+  mask-image: linear-gradient(to right, var(--fade-in));
+}
+
+.frame img {
+  width: var(--art-width);
+  height: auto;
+  min-height: 360px;
+  max-height: 640px;
+  object-fit: cover;
+  object-position: center top;
+  margin-left: auto;
+  opacity: var(--art-opacity);
+  mask-image: linear-gradient(to bottom, black 32%, #000b 54%, #0002 84%, transparent);
+}
+
+.heading {
+  padding: 2rem 0 clamp(2.5rem, 4vw, 4.5rem);
+  width: 55%;
+}
+
+.heading h1 {
+  margin-top: clamp(2.75rem, 4vw, 4rem);
+  font-size: clamp(2rem, 3.35vw, 2.75rem);
+  overflow-wrap: anywhere;
+}
+
+.back { font-size: .9375rem; }
+
+/* Keep the scenery in the margins, but let it recede as the reader scrolls. */
+@media (min-width: 741px) and (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: scroll()) {
+    .frame {
+      animation: recede linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 360px;
+    }
+  }
+}
+
+@keyframes recede {
+  from { opacity: 1; }
+  to { opacity: .28; }
+}
+
+@media (min-width: 1681px) {
+  .frame {
+    mask-image: linear-gradient(to right, var(--fade-in), black 85%, transparent);
+  }
+}
+
+@media (max-width: 740px) {
+  .backdrop { position: absolute; inset: 0 0 auto; }
+  .frame { mask-image: none; }
+  .frame img {
+    width: 100%;
+    height: clamp(220px, 61vw, 365px);
+    min-height: 0;
+    mask-image: linear-gradient(to bottom, black 40%, #000c 60%, #0002 86%, transparent);
+  }
+  .heading {
+    position: relative;
+    width: 100%;
+    padding: clamp(184px, 51vw, 310px) 0 1.6rem;
+  }
+  .heading h1 {
+    margin: 0;
+    font-size: clamp(1.75rem, 6vw, 2.25rem);
+  }
+  .back {
+    position: absolute;
+    top: 1rem;
+    padding: .5rem .8rem;
+    background: color-mix(in srgb, var(--bg-secondary) 92%, transparent);
+    color: var(--text-primary);
+    border-radius: var(--radius-md);
+    font-size: .875rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .back {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    justify-content: center;
+    border-radius: 50%;
+  }
+}
